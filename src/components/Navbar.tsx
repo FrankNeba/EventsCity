@@ -25,7 +25,13 @@ export interface NavUser {
   role: string;
 }
 
-export function Navbar({ initialUser }: { initialUser: NavUser | null }) {
+export function Navbar({
+  initialUser,
+  isSubdomain = false,
+}: {
+  initialUser: NavUser | null;
+  isSubdomain?: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<NavUser | null>(initialUser);
@@ -59,8 +65,10 @@ export function Navbar({ initialUser }: { initialUser: NavUser | null }) {
   }
 
   if (
+    isSubdomain ||
     (pathname.startsWith("/events/") && pathname !== "/events") ||
-    pathname.startsWith("/org/")
+    pathname.startsWith("/org/") ||
+    pathname.startsWith("/c/")
   ) {
     return null;
   }
@@ -91,8 +99,10 @@ export function Navbar({ initialUser }: { initialUser: NavUser | null }) {
               const Icon = item.icon;
               const active = pathname.startsWith(item.href);
               if (
+    isSubdomain ||
     (pathname.startsWith("/events/") && pathname !== "/events") ||
-    pathname.startsWith("/org/")
+    pathname.startsWith("/org/") ||
+    pathname.startsWith("/c/")
   ) {
     return null;
   }
@@ -199,8 +209,10 @@ export function Navbar({ initialUser }: { initialUser: NavUser | null }) {
             const Icon = item.icon;
             const active = pathname.startsWith(item.href);
             if (
+    isSubdomain ||
     (pathname.startsWith("/events/") && pathname !== "/events") ||
-    pathname.startsWith("/org/")
+    pathname.startsWith("/org/") ||
+    pathname.startsWith("/c/")
   ) {
     return null;
   }

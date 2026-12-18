@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
@@ -70,6 +71,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const user = await getSessionUser();
+  const headerStore = await headers();
+  const isSubdomain = Boolean(headerStore.get("x-eventscity-subdomain"));
 
   return (
     <html
@@ -77,9 +80,9 @@ export default async function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-[#fff6f0] text-slate-900">
-        <Navbar initialUser={user} />
+        <Navbar initialUser={user} isSubdomain={isSubdomain} />
         <main className="flex-1 w-full">{children}</main>
-        <SiteFooter />
+        <SiteFooter isSubdomain={isSubdomain} />
       </body>
     </html>
   );

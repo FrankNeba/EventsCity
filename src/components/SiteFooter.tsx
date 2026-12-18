@@ -5,23 +5,39 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Mail, MessageCircle } from "lucide-react";
 
-export function SiteFooter() {
+export function SiteFooter({ isSubdomain = false }: { isSubdomain?: boolean }) {
   const pathname = usePathname();
   const isEventPublicPage =
+    isSubdomain ||
     (pathname.startsWith("/events/") && pathname !== "/events") ||
-    pathname.startsWith("/org/");
+    pathname.startsWith("/org/") ||
+    pathname.startsWith("/c/");
 
   if (isEventPublicPage) {
+    const rootDomain = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "eventscity.online")
+      .split(":")[0]
+      .trim();
+    const createHref = isSubdomain ? `https://${rootDomain}/create` : "/create";
+
     return (
       <footer className="w-full border-t border-orange-200 bg-white py-6 px-4 sm:px-6 lg:px-8 mt-16">
-        <div className="w-full flex items-center justify-center gap-2 text-sm text-slate-600">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/logo.svg"
-            alt="EventsCity"
-            className="h-6 w-6 rounded-md object-contain bg-white border border-orange-200 p-0.5"
-          />
-          <span className="font-bold text-slate-700">Powered by EventsCity</span>
+        <div className="w-full flex flex-wrap items-center justify-center gap-3 text-sm text-slate-600">
+          <div className="flex items-center gap-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.svg"
+              alt="EventsCity"
+              className="h-6 w-6 rounded-md object-contain bg-white border border-orange-200 p-0.5"
+            />
+            <span className="font-bold text-slate-700">Powered by EventsCity</span>
+          </div>
+          <span className="text-slate-300">•</span>
+          <a
+            href={createHref}
+            className="font-extrabold text-sage-800 hover:text-sage-950 underline underline-offset-2"
+          >
+            Have an event?
+          </a>
         </div>
       </footer>
     );

@@ -56,12 +56,20 @@ export function proxy(request: NextRequest) {
   }
 
   if (pathname === "/") {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-eventscity-subdomain", subdomain);
     const rewriteUrl = request.nextUrl.clone();
     rewriteUrl.pathname = `/org/${subdomain}`;
-    return NextResponse.rewrite(rewriteUrl);
+    return NextResponse.rewrite(rewriteUrl, {
+      request: { headers: requestHeaders },
+    });
   }
 
-  return NextResponse.next();
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("x-eventscity-subdomain", subdomain);
+  return NextResponse.next({
+    request: { headers: requestHeaders },
+  });
 }
 
 export const config = {
