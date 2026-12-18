@@ -1,0 +1,562 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  MANAGER
+  PROMOTER
+  CHECKIN_STAFF
+  VIEWER
+}
+
+enum EventFormat {
+  PHYSICAL
+  VIRTUAL
+  HYBRID
+}
+
+enum EventStatus {
+  DRAFT
+  PUBLISHED
+  ONGOING
+  COMPLETED
+  CANCELLED
+  ARCHIVED
+}
+
+enum EventVisibility {
+  PUBLIC
+  UNLISTED
+  PRIVATE
+}
+
+enum RsvpStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CONFIRMED
+  WAITLISTED
+  CANCELLED
+}
+
+enum FieldType {
+  SHORT_TEXT
+  LONG_TEXT
+  DROPDOWN
+  CHECKBOX
+}
+
+enum CampaignType {
+  I_WILL_BE_THERE
+  SPEAKER_ANNOUNCEMENT
+  VOLUNTEER_RECRUITMENT
+  AMBASSADOR_RECRUITMENT
+  INVITE_A_FRIEND
+  COUNTDOWN
+  SPONSOR_SPOTLIGHT
+  GENERAL
+}
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum PlanInterval {
+  ONE_TIME
+  MONTHLY
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  avatarUrl    String?
+  bio          String?
+  organization String?
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  events          EventFlyer[]
+  rsvps           Rsvp[]
+  bookmarks       Bookmark[]
+  payments        PaymentTransaction[]
+  orgMemberships  OrganizationMember[]
+  auditLogs       AuditLog[]
+
+  @@index([email])
+}
+
+model Organization {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  logoUrl     String?
+  brandColor      String   @default("#0284C7")
+  websiteUrl      String?
+  subdomainActive Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members OrganizationMember[]
+  events  EventFlyer[]
+  invites OrganizationInvite[]
+
+  @@index([slug])
+}
+
+model OrganizationMember {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           OrganizationRole @default(MANAGER)
+  createdAt      DateTime         @default(now())
+
+  @@unique([organizationId, userId])
+  @@index([userId])
+}
+
+model EventFlyer {
+  id               String          @id @default(cuid())
+  slug             String          @unique
+  title            String
+  tagline          String?
+  description      String
+  category         String
+  format           EventFormat     @default(PHYSICAL)
+  visibility       EventVisibility @default(PUBLIC)
+  theme            String          @default("ocean-pulse")
+  layout           String          @default("poster")
+  coverImageUrl    String?
+  flyerBadge       String?
+  accentColor      String          @default("#3d5c3d")
+  secondaryColor   String          @default("#fed7aa")
+  flyerDesignJson  Json?
+  startDate        DateTime
+  endDate          DateTime?
+  timezone         String          @default("Africa/Douala")
+  isOnline         Boolean         @default(false)
+  venueName        String?
+  address          String?
+  city             String?
+  country          String?
+  onlineUrl        String?
+  isFree           Boolean         @default(true)
+  ticketPrice      Float           @default(0)
+  currency         String          @default("XAF")
+  planCode         String          @default("FREE_LAUNCH")
+  capacity         Int?
+  registrationOpen Boolean         @default(true)
+  approvalRequired Boolean         @default(false)
+  waitlistEnabled  Boolean         @default(true)
+  organizerName    String
+  organizerEmail   String?
+  organizerPhone   String?
+  websiteUrl       String?
+  tags             String[]        @default([])
+  status           EventStatus     @default(PUBLISHED)
+  isFeatured       Boolean         @default(false)
+  viewsCount       Int             @default(0)
+  sharesCount      Int             @default(0)
+
+  authorId       String?
+  author         User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  rsvps              Rsvp[]
+  bookmarks          Bookmark[]
+  payments           PaymentTransaction[]
+  withdrawals        EventWithdrawal[]
+  invites            EventInvite[]
+  registrationFields RegistrationField[]
+  speakers           Speaker[]
+  sponsors           Sponsor[]
+  sessions           Session[]
+  announcements      Announcement[]
+  campaigns          Campaign[]
+  ambassadors        Ambassador[]
+  analyticsEvents    AnalyticsEvent[]
+  auditLogs          AuditLog[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, startDate])
+  @@index([category])
+  @@index([city])
+  @@index([authorId])
+  @@index([organizationId])
+}
+
+model RegistrationField {
+  id         String     @id @default(cuid())
+  eventId    String
+  event      EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  label      String
+  fieldKey   String
+  type       FieldType  @default(SHORT_TEXT)
+  required   Boolean    @default(false)
+  options    String[]   @default([])
+  helpText   String?
+  sortOrder  Int        @default(0)
+  createdAt  DateTime   @default(now())
+
+  @@unique([eventId, fieldKey])
+  @@index([eventId, sortOrder])
+}
+
+model Rsvp {
+  id            String     @id @default(cuid())
+  referenceCode String     @unique @default(cuid())
+  ticketToken   String     @unique @default(cuid())
+  eventId       String
+  event         EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId        String?
+  user          User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  guestName     String
+  guestEmail    String
+  guestPhone    String?
+  ticketCount   Int        @default(1)
+  amountPaid    Float      @default(0)
+  paymentRef    String?
+  status        RsvpStatus @default(CONFIRMED)
+  notes         String?
+  customAnswers Json?
+  consentGiven  Boolean    @default(true)
+  internalNotes String?
+  referralCode  String?
+  checkedInAt   DateTime?
+  checkedInBy   String?
+  checkInGate   String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@unique([eventId, guestEmail])
+  @@index([eventId, status])
+  @@index([userId])
+  @@index([ticketToken])
+  @@index([referenceCode])
+}
+
+model Speaker {
+  id           String     @id @default(cuid())
+  eventId      String
+  event        EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name         String
+  role         String?
+  organization String?
+  topic        String?
+  bio          String?
+  photoUrl     String?
+  sortOrder    Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([eventId, sortOrder])
+}
+
+model Sponsor {
+  id         String     @id @default(cuid())
+  eventId    String
+  event      EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name       String
+  tier       String     @default("Partner")
+  logoUrl    String?
+  websiteUrl String?
+  sortOrder  Int        @default(0)
+  createdAt  DateTime   @default(now())
+
+  @@index([eventId, sortOrder])
+}
+
+model Session {
+  id          String     @id @default(cuid())
+  eventId     String
+  event       EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  startTime   String
+  endTime     String?
+  room        String?
+  speakerName String?
+  imageUrl    String?
+  sortOrder   Int        @default(0)
+  createdAt   DateTime   @default(now())
+
+  @@index([eventId, sortOrder])
+}
+
+model Announcement {
+  id        String     @id @default(cuid())
+  eventId   String
+  event     EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  createdAt DateTime   @default(now())
+
+  @@index([eventId, createdAt])
+}
+
+model Campaign {
+  id                 String          @id @default(cuid())
+  eventId            String
+  event              EventFlyer      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  slug               String          @unique
+  title              String
+  type               CampaignType    @default(I_WILL_BE_THERE)
+  status             CampaignStatus  @default(ACTIVE)
+  visibility         EventVisibility @default(PUBLIC)
+  objective          String?
+  description        String?
+  headline           String          @default("I WILL BE THERE")
+  subheadline        String?
+  instructions       String          @default("Upload your photo, position it in the frame, add your name, and download your personalized flyer. Your photo is processed in your browser and never saved on our servers.")
+  consentText        String          @default("Your photo stays in your browser and is never uploaded or stored on EventsCity servers.")
+  ctaLabel           String?
+  ctaUrl             String?
+  startDate          DateTime?
+  endDate            DateTime?
+  participationLimit Int?
+  generationLimit    Int?
+  approvalRequired   Boolean         @default(false)
+  accentColor        String          @default("#3d5c3d")
+  theme              String          @default("ocean-pulse")
+  templateDesignJson Json?
+  configJson         Json?
+  viewsCount         Int             @default(0)
+  generationsCount   Int             @default(0)
+  downloadsCount     Int             @default(0)
+  sharesCount        Int             @default(0)
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  fields      CampaignField[]
+  submissions CampaignSubmission[]
+
+  @@index([eventId])
+  @@index([slug])
+}
+
+model CampaignField {
+  id         String    @id @default(cuid())
+  campaignId String
+  campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  label      String
+  fieldKey   String
+  type       FieldType @default(SHORT_TEXT)
+  required   Boolean   @default(false)
+  options    String[]  @default([])
+  sortOrder  Int       @default(0)
+  createdAt  DateTime  @default(now())
+
+  @@unique([campaignId, fieldKey])
+  @@index([campaignId, sortOrder])
+}
+
+model CampaignSubmission {
+  id         String     @id @default(cuid())
+  campaignId String
+  campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name       String
+  email      String
+  phone      String?
+  answers    Json?
+  status     RsvpStatus @default(PENDING)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+
+  @@index([campaignId, status])
+}
+
+model Ambassador {
+  id                 String     @id @default(cuid())
+  eventId            String
+  event              EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name               String
+  email              String
+  referralCode       String     @unique
+  clicksCount        Int        @default(0)
+  registrationsCount Int        @default(0)
+  createdAt          DateTime   @default(now())
+
+  @@unique([eventId, email])
+  @@index([eventId])
+  @@index([referralCode])
+}
+
+model AnalyticsEvent {
+  id           String      @id @default(cuid())
+  eventId      String?
+  event        EventFlyer? @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  campaignId   String?
+  eventType    String
+  referralCode String?
+  source       String?
+  createdAt    DateTime    @default(now())
+
+  @@index([eventId, eventType])
+  @@index([campaignId, eventType])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  actorId   String?
+  actor     User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  eventId   String?
+  event     EventFlyer? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  action    String
+  target    String
+  metadata  Json?
+  createdAt DateTime    @default(now())
+
+  @@index([eventId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model Bookmark {
+  id        String     @id @default(cuid())
+  eventId   String
+  event     EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+
+  @@unique([eventId, userId])
+  @@index([userId])
+}
+
+model PricingPlan {
+  id          String       @id @default(cuid())
+  code        String       @unique
+  name        String
+  description String
+  amount      Int
+  currency    String       @default("XAF")
+  interval    PlanInterval @default(ONE_TIME)
+  features    String[]     @default([])
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model PaymentTransaction {
+  id                   String        @id @default(cuid())
+  transactionId        String        @unique
+  payunitTransactionId String?
+  userId               String?
+  user                 User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  eventId              String?
+  event                EventFlyer?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  planCode             String?
+  amount               Int
+  currency             String        @default("XAF")
+  provider             String        @default("PAYUNIT")
+  paymentChannel       String?
+  status               PaymentStatus @default(PENDING)
+  checkoutUrl          String?
+  returnUrl            String?
+  notifyUrl            String?
+  rawInitResponse      Json?
+  rawWebhookPayload    Json?
+  metadata             Json?
+  paidAt               DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([status])
+  @@index([transactionId])
+}
+
+model EventWithdrawal {
+  id          String     @id @default(cuid())
+  eventId     String
+  event       EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  amount      Float
+  currency    String     @default("XAF")
+  momoNumber  String
+  momoName    String
+  provider    String     @default("MTN MoMo")
+  status      String     @default("PENDING")
+  createdAt   DateTime   @default(now())
+
+  @@index([eventId, createdAt])
+}
+
+enum EventStaffRole {
+  ADMIN
+  CHECKIN
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+model EventInvite {
+  id           String         @id @default(cuid())
+  eventId      String
+  event        EventFlyer     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  email        String
+  role         EventStaffRole @default(CHECKIN)
+  token        String         @unique
+  status       InviteStatus   @default(PENDING)
+  invitedById  String?
+  acceptedById String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@unique([eventId, email])
+  @@index([email, status])
+  @@index([token])
+}
+
+model OrganizationInvite {
+  id             String           @id @default(cuid())
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           OrganizationRole @default(ADMIN)
+  token          String           @unique
+  status         InviteStatus     @default(PENDING)
+  invitedById    String?
+  acceptedById   String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([organizationId, email])
+  @@index([email, status])
+  @@index([token])
+}

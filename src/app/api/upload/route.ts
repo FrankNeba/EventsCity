@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from "next/server";
+import fs from "fs/promises";
+import path from "path";
+import crypto from "crypto";
+import { getSessionUser } from "@/lib/auth";
+
+const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8 MB
+const ALLOWED_TYPES: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/jpg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "image/gif": ".gif",
+};
+
+function getUploadDir() {
+  return path.resolve(process.cwd(), process.env.UPLOAD_DIR || "./uploads");
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const user = await getSessionUser();
+    if (!user) {
+      return NextResponse.json({ error: "Authentication required" }, { status: 401 });
+    }
+    const formData = await req.formData();
+    const file = formData.get("file");
+
+    if (!file || !(file instanceof File)) {
+      return NextResponse.json({ error: "No image file provided" }, { status: 400 });
+    }
+
+    const ext = ALLOWED_TYPES[file.type];
+    if (!ext) {
+      return NextResponse.json(
+        { error: "Unsupported file type. Use JPG, PNG, WebP, or GIF." },
+        { status: 400 }
+      );
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      return NextResponse.json(
+        { error: "Image exceeds 8MB maximum size." },
+        { status: 400 }
+      );
+    }
+
+    const uploadDir = getUploadDir();
+    await fs.mkdir(uploadDir, { recursive: true });
+
+    const filename = `flyer-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
+    const targetPath = path.join(uploadDir, filename);
+
+    const arrayBuffer = await file.arrayBuffer();
+    await fs.writeFile(targetPath, Buffer.from(arrayBuffer));
+
+    return NextResponse.json(
+      {
+        url: `/api/files/${filename}`,
+        filename,
+        size: file.size,
+        mimeType: file.type,
+      },
+      { status: 201 }
+    );
+  } catch (error) {
+    console.error("Upload error:", error);
+    return NextResponse.json({ error: "Failed to upload image" }, { status: 500 });
+  }
+}

@@ -1,0 +1,61 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fff6f0;
+  --foreground: #0f172a;
+  --surface: #ffffff;
+  --surface-muted: #ffedd5;
+  --accent-peach: #fb923c;
+  --accent-peach-soft: #fed7aa;
+  --accent-sage: #5e865e;
+  --accent-sage-deep: #3d5c3d;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+
+  --color-sage-50: #f4f7f4;
+  --color-sage-100: #e3ece3;
+  --color-sage-200: #c7d9c7;
+  --color-sage-300: #a3bfa3;
+  --color-sage-400: #7da37d;
+  --color-sage-500: #5e865e;
+  --color-sage-600: #4a6f4a;
+  --color-sage-700: #3d5c3d;
+  --color-sage-800: #324a32;
+  --color-sage-900: #263926;
+  --color-sage-950: #172417;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  overflow-x: clip;
+}
+
+/* Peach & Sage Green Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #ffedd5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #7da37d;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3d5c3d;
+}
