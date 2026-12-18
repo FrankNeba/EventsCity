@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getPayunitConfig } from "@/lib/payunit";
+import { isNeonS3Configured } from "@/lib/s3";
 
 export async function GET() {
   try {
@@ -9,7 +10,7 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       database: "connected",
-      storage: "local",
+      storage: isNeonS3Configured() ? "neon-s3" : "local",
       paymentGateway: {
         provider: "payunit",
         mode: payunit.mode,

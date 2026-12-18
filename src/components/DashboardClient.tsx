@@ -297,7 +297,12 @@ export function DashboardClient({
                 className="rounded-2xl bg-white border border-orange-200 p-5 shadow-sm space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-black text-slate-900 text-base truncate">{org.name}</span>
+                  <Link
+                    href={`/dashboard/organizations/${org.id}`}
+                    className="font-black text-slate-900 hover:text-sage-800 text-base truncate"
+                  >
+                    {org.name}
+                  </Link>
                   <span className="rounded-full bg-orange-100 text-sage-900 px-2.5 py-0.5 text-[11px] font-bold">
                     {org.myRole}
                   </span>
@@ -320,11 +325,18 @@ export function DashboardClient({
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
+                    href={`/dashboard/organizations/${org.id}`}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold"
+                  >
+                    <Building2 className="w-3.5 h-3.5" />
+                    Open Workspace
+                  </Link>
+                  <Link
                     href={`/org/${org.slug}`}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-100 hover:bg-orange-200 text-sage-950 text-xs font-bold"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
-                    Open Org Page
+                    Public Page
                   </Link>
                 </div>
                 {(org.myRole === "OWNER" || org.myRole === "ADMIN") && (

@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
 import { getSessionUser } from "@/lib/auth";
+import { isNeonS3Configured, uploadToNeonS3 } from "@/lib/s3";
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8 MB
 const ALLOWED_TYPES: Record<string, string> = {
@@ -14,7 +15,7 @@ const ALLOWED_TYPES: Record<string, string> = {
 };
 
 function getUploadDir() {
-  return path.resolve(process.cwd(), process.env.UPLOAD_DIR || "./uploads");
+  return path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.UPLOAD_DIR || "./uploads");
 }
 
 export async function POST(req: NextRequest) {
@@ -45,14 +46,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const uploadDir = getUploadDir();
-    await fs.mkdir(uploadDir, { recursive: true });
-
     const filename = `flyer-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
-    const targetPath = path.join(uploadDir, filename);
+    const buffer = Buffer.from(await file.arrayBuffer());
 
-    const arrayBuffer = await file.arrayBuffer();
-    await fs.writeFile(targetPath, Buffer.from(arrayBuffer));
+    if (isNeonS3Configured()) {
+      await uploadToNeonS3({
+        key: filename,
+        body: buffer,
+        contentType: file.type,
+      });
+    } else {
+      const uploadDir = getUploadDir();
+      await fs.mkdir(uploadDir, { recursive: true });
+      const targetPath = path.join(/*turbopackIgnore: true*/ uploadDir, filename);
+      await fs.writeFile(targetPath, buffer);
+    }
 
     return NextResponse.json(
       {
@@ -60,6 +68,7 @@ export async function POST(req: NextRequest) {
         filename,
         size: file.size,
         mimeType: file.type,
+        storage: isNeonS3Configured() ? "neon-s3" : "local",
       },
       { status: 201 }
     );

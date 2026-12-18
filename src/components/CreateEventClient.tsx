@@ -54,6 +54,10 @@ export function CreateEventClient() {
   const [myOrgs, setMyOrgs] = useState<Array<{ id: string; name: string; slug: string }>>([]);
 
   useEffect(() => {
+    const orgParam = new URLSearchParams(window.location.search).get("orgId");
+    if (orgParam) {
+      setOrganizationId(orgParam);
+    }
     fetch("/api/organizations")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
