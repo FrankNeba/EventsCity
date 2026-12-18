@@ -5,6 +5,7 @@ import { Calendar, Globe, History } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { safeExternalHref } from "@/lib/url-safe";
 import { EventCard } from "@/components/EventCard";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 
 export const dynamic = "force-dynamic";
 
@@ -120,12 +121,21 @@ export default async function OrganizationPortalPage({
             )}
           </div>
         </div>
-        <Link
-          href="/events"
-          className="shrink-0 px-5 py-3 rounded-xl bg-orange-300 hover:bg-orange-200 text-slate-950 text-xs font-black shadow-sm"
-        >
-          Browse All EventsCity Events
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <CopyLinkButton
+            kind="org"
+            slug={organization.slug}
+            subdomainActive={organization.subdomainActive}
+            label="Copy Org Link"
+            variant="dark"
+          />
+          <Link
+            href="/events"
+            className="shrink-0 px-5 py-3 rounded-xl bg-orange-300 hover:bg-orange-200 text-slate-950 text-xs font-black shadow-sm"
+          >
+            Browse All EventsCity Events
+          </Link>
+        </div>
       </section>
 
       {/* Upcoming Events */}

@@ -15,6 +15,7 @@ import {
   Zap,
 } from "lucide-react";
 import { FlyerCanvas, FlyerRenderData } from "./FlyerCanvas";
+import { CopyLinkButton } from "./CopyLinkButton";
 
 export interface DashboardEventItem extends FlyerRenderData {
   id: string;
@@ -338,6 +339,13 @@ export function DashboardClient({
                     <ExternalLink className="w-3.5 h-3.5" />
                     Public Page
                   </Link>
+                  <CopyLinkButton
+                    kind="org"
+                    slug={org.slug}
+                    subdomainActive={org.subdomainActive}
+                    label="Copy Org Link"
+                    compact
+                  />
                 </div>
                 {(org.myRole === "OWNER" || org.myRole === "ADMIN") && (
                   <div className="pt-2 border-t border-orange-100 space-y-2">
@@ -489,6 +497,11 @@ export function DashboardClient({
                   Public Page
                   <ExternalLink className="w-3.5 h-3.5" />
                 </Link>
+                <CopyLinkButton
+                  kind="event"
+                  slug={ev.slug}
+                  label="Copy Event Link"
+                />
               </div>
             </div>
           ))}

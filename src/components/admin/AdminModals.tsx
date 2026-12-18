@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { CopyLinkButton } from "../CopyLinkButton";
 import {
   AlertTriangle,
   ArrowDownCircle,
@@ -1031,13 +1032,22 @@ export function UserDetailModal({
                             </span>
                           </div>
                         </div>
-                        <Link
-                          href={`/org/${org.slug}`}
-                          target="_blank"
-                          className="text-sage-800 hover:underline text-xs font-bold shrink-0"
-                        >
-                          <ExternalLink className="w-4 h-4" />
-                        </Link>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <CopyLinkButton
+                            kind="org"
+                            slug={org.slug}
+                            subdomainActive={org.subdomainActive}
+                            label="Copy"
+                            compact
+                          />
+                          <Link
+                            href={`/org/${org.slug}`}
+                            target="_blank"
+                            className="text-sage-800 hover:underline text-xs font-bold shrink-0 p-1"
+                          >
+                            <ExternalLink className="w-4 h-4" />
+                          </Link>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1093,6 +1103,12 @@ export function UserDetailModal({
                             </td>
                             <td className="py-2.5 px-3 text-right">
                               <div className="inline-flex items-center gap-1.5">
+                                <CopyLinkButton
+                                  kind="event"
+                                  slug={ev.slug}
+                                  label="Copy"
+                                  compact
+                                />
                                 {ev.planCode !== "FEATURED_BOOST" && (
                                   <button
                                     onClick={() => onManageEventPlan(ev, "UPGRADE")}
@@ -1238,7 +1254,14 @@ export function OrgDetailModal({
               </div>
               {org.description && <p className="text-slate-600">{org.description}</p>}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyLinkButton
+                kind="org"
+                slug={org.slug}
+                subdomainActive={org.subdomainActive}
+                label="Copy Org Link"
+                compact
+              />
               <button
                 type="button"
                 disabled={toggling}
@@ -1315,6 +1338,7 @@ export function OrgDetailModal({
                       <th className="py-2 px-3">Plan</th>
                       <th className="py-2 px-3">Status</th>
                       <th className="py-2 px-3">RSVPs</th>
+                      <th className="py-2 px-3 text-right">Link</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-orange-100">
@@ -1340,6 +1364,9 @@ export function OrgDetailModal({
                         </td>
                         <td className="py-2 px-3 font-semibold text-slate-700">{ev.status}</td>
                         <td className="py-2 px-3 font-bold">{ev.rsvpsCount}</td>
+                        <td className="py-2 px-3 text-right">
+                          <CopyLinkButton kind="event" slug={ev.slug} label="Copy" compact />
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -1478,6 +1505,12 @@ export function EventDetailModal({
                   <Ban className="w-3.5 h-3.5" /> Cancel Plan
                 </button>
               )}
+              <CopyLinkButton
+                kind="event"
+                slug={event.slug}
+                label="Copy Event Link"
+                compact
+              />
               <Link
                 href={`/events/${event.slug}`}
                 target="_blank"

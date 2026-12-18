@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { EVENT_CATEGORIES } from "@/lib/themes";
 import { QrTicketScanner } from "./QrTicketScanner";
+import { CopyLinkButton } from "./CopyLinkButton";
 import {
   FlyerDesignDocument,
   PROMOTION_CALENDAR_MILESTONES,
@@ -983,6 +984,12 @@ export function EventWorkspaceClient({
             <Download className="w-4 h-4" />
             Export CSV
           </a>
+          <CopyLinkButton
+            kind="event"
+            slug={event.slug}
+            label="Copy Event Link"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-orange-200 hover:bg-orange-50 text-slate-800 text-xs font-black shadow-sm transition-colors cursor-pointer"
+          />
           <Link
             href={`/events/${event.slug}`}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { FlyerCanvas } from "./FlyerCanvas";
 import { safeExternalHref } from "@/lib/url-safe";
+import { CopyLinkButton } from "./CopyLinkButton";
 import { downloadRegistrationPdfReceipt } from "@/lib/pdf-receipt";
 
 interface SpeakerItem {
@@ -1073,13 +1074,21 @@ export function EventDetailClient({
                 <h2 className="text-xl font-black text-slate-900">
                   More Events by {event.organization.name}
                 </h2>
-                <Link
-                  href={`/org/${event.organization.slug}`}
-                  style={{ color: brandPrimary }}
-                  className="text-xs font-black hover:underline"
-                >
-                  View All Organization Events →
-                </Link>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <CopyLinkButton
+                    kind="org"
+                    slug={event.organization.slug}
+                    label="Copy Org Link"
+                    compact
+                  />
+                  <Link
+                    href={`/org/${event.organization.slug}`}
+                    style={{ color: brandPrimary }}
+                    className="text-xs font-black hover:underline"
+                  >
+                    View All Organization Events →
+                  </Link>
+                </div>
               </div>
 
               {orgUpcomingEvents.length > 0 && (

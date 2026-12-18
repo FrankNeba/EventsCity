@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CopyLinkButton } from "./CopyLinkButton";
 import {
   ArrowLeft,
   Building2,
@@ -348,6 +349,13 @@ export function OrgWorkspaceClient({
               <ExternalLink className="w-4 h-4" />
               Public Org Page
             </Link>
+            <CopyLinkButton
+              kind="org"
+              slug={org.slug}
+              subdomainActive={org.subdomainActive}
+              label="Copy Org Link"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-orange-200 bg-white hover:bg-orange-50 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+            />
             <Link
               href={`/create?orgId=${org.id}`}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"
@@ -431,7 +439,7 @@ export function OrgWorkspaceClient({
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-black"
               >
                 <Plus className="w-4 h-4" />
-                Create Organization Event
+                Create Event
               </Link>
             </div>
           ) : (
@@ -505,6 +513,12 @@ export function OrgWorkspaceClient({
                       >
                         Public Page
                       </Link>
+                      <CopyLinkButton
+                        kind="event"
+                        slug={ev.slug}
+                        label="Copy Link"
+                        compact
+                      />
                     </div>
                     {isAdmin && (
                       <button

@@ -36,6 +36,7 @@ import {
   countryCodeToFlag,
   type TimeSeriesPoint,
 } from "./AdminVisitsChart";
+import { CopyLinkButton } from "../CopyLinkButton";
 import {
   DeleteUserWarningModal,
   EventDetailModal,
@@ -1218,6 +1219,14 @@ export function AdminDashboardClient({
                         </td>
                         <td className="py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            <CopyLinkButton
+                              kind="org"
+                              slug={org.slug}
+                              subdomainActive={org.subdomainActive}
+                              label="Copy Link"
+                              compact
+                              onCopied={(u) => showToast("ok", `Copied organization link: ${u}`)}
+                            />
                             <button
                               type="button"
                               onClick={() => setSelectedOrg(org)}
@@ -1461,6 +1470,13 @@ export function AdminDashboardClient({
                         </td>
                         <td className="py-3 text-right">
                           <div className="inline-flex flex-wrap justify-end items-center gap-1.5">
+                            <CopyLinkButton
+                              kind="event"
+                              slug={ev.slug}
+                              label="Copy Link"
+                              compact
+                              onCopied={(u) => showToast("ok", `Copied event link: ${u}`)}
+                            />
                             <button
                               type="button"
                               onClick={() => setSelectedEvent(ev)}
