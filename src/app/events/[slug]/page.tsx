@@ -22,7 +22,11 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { slug } = await params;
   const event = await prisma.eventFlyer.findFirst({
-    where: { OR: [{ slug }, { id: slug }] },
+    where: {
+      OR: [{ slug }, { id: slug }],
+      status: { not: EventStatus.DRAFT },
+      visibility: { not: EventVisibility.PRIVATE },
+    },
     select: {
       slug: true,
       title: true,
@@ -137,32 +141,54 @@ export default async function EventDetailPage({
     }
   }
 
-  // Increment views atomically
-  await prisma.eventFlyer.update({
-    where: { id: event.id },
-    data: { viewsCount: { increment: 1 } },
-  });
+  // Run view increment, optional referral click, bookmark lookup, and org events in parallel
+  const [, , bm, orgEvents] = await Promise.all([
+    prisma.eventFlyer.update({
+      where: { id: event.id },
+      data: { viewsCount: { increment: 1 } },
+    }),
+    refCode
+      ? prisma.ambassador.updateMany({
+          where: { eventId: event.id, referralCode: refCode },
+          data: { clicksCount: { increment: 1 } },
+        })
+      : Promise.resolve(null),
+    sessionUser
+      ? prisma.bookmark.findUnique({
+          where: {
+            eventId_userId: {
+              eventId: event.id,
+              userId: sessionUser.id,
+            },
+          },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+    event.organizationId
+      ? prisma.eventFlyer.findMany({
+          where: {
+            organizationId: event.organizationId,
+            id: { not: event.id },
+            status: { in: [EventStatus.PUBLISHED, EventStatus.ONGOING, EventStatus.COMPLETED] },
+            visibility: EventVisibility.PUBLIC,
+          },
+          orderBy: { startDate: "asc" },
+          take: 40,
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            category: true,
+            status: true,
+            startDate: true,
+            city: true,
+            isOnline: true,
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
-  // Track referral click if ?ref= is provided
-  if (refCode) {
-    await prisma.ambassador.updateMany({
-      where: { eventId: event.id, referralCode: refCode },
-      data: { clicksCount: { increment: 1 } },
-    });
-  }
-
-  let isBookmarked = false;
-  if (sessionUser) {
-    const bm = await prisma.bookmark.findUnique({
-      where: {
-        eventId_userId: {
-          eventId: event.id,
-          userId: sessionUser.id,
-        },
-      },
-    });
-    isBookmarked = Boolean(bm);
-  }
+  const isBookmarked = Boolean(bm);
 
   let orgUpcomingEvents: Array<{
     id: string;
@@ -175,26 +201,7 @@ export default async function EventDetailPage({
   }> = [];
   let orgPastEvents: typeof orgUpcomingEvents = [];
 
-  if (event.organizationId) {
-    const orgEvents = await prisma.eventFlyer.findMany({
-      where: {
-        organizationId: event.organizationId,
-        id: { not: event.id },
-        status: { in: [EventStatus.PUBLISHED, EventStatus.ONGOING, EventStatus.COMPLETED] },
-        visibility: EventVisibility.PUBLIC,
-      },
-      orderBy: { startDate: "asc" },
-      select: {
-        id: true,
-        slug: true,
-        title: true,
-        category: true,
-        status: true,
-        startDate: true,
-        city: true,
-        isOnline: true,
-      },
-    });
+  if (orgEvents.length > 0) {
     const now = new Date();
     orgUpcomingEvents = orgEvents
       .filter((e) => new Date(e.startDate) >= now && e.status !== EventStatus.COMPLETED)

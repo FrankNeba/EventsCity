@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { PaymentStatus, RsvpStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { verifyPayunitStatus } from "@/lib/payunit";
+import { planEnablesFeatured, planEnablesSubdomain } from "@/lib/plans";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 async function finalizePaidRsvpIfApplicable(tx: {
   id: string;
@@ -15,19 +18,18 @@ async function finalizePaidRsvpIfApplicable(tx: {
   const meta = (tx.metadata as Record<string, unknown> | null) || {};
   const rsvpId = typeof meta.rsvpId === "string" ? meta.rsvpId : null;
   if (!rsvpId) {
-    // Organizer event plan payment updates planCode, activates org subdomain (>= 2,000 XAF), and features (>= 5,000 XAF)
     if (tx.eventId && tx.planCode && tx.planCode !== "EVENT_TICKET") {
       const ev = await prisma.eventFlyer
         .update({
           where: { id: tx.eventId },
           data: {
             planCode: tx.planCode,
-            ...(tx.amount >= 5000 ? { isFeatured: true } : {}),
+            ...(planEnablesFeatured(tx.planCode) ? { isFeatured: true } : {}),
           },
           select: { organizationId: true },
         })
         .catch(() => null);
-      if (tx.amount >= 2000 && ev?.organizationId) {
+      if (planEnablesSubdomain(tx.planCode) && ev?.organizationId) {
         await prisma.organization
           .update({
             where: { id: ev.organizationId },
@@ -59,9 +61,18 @@ async function finalizePaidRsvpIfApplicable(tx: {
 
 export async function GET(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`payments:verify:${ip}`, {
+      limit: 60,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit);
+    }
+
     const { searchParams } = new URL(req.url);
     const transactionId = searchParams.get("transactionId")?.trim();
-    if (!transactionId) {
+    if (!transactionId || transactionId.length > 100) {
       return NextResponse.json({ error: "transactionId is required" }, { status: 400 });
     }
 
@@ -88,7 +99,36 @@ export async function GET(req: NextRequest) {
     }
 
     const rsvp = await finalizePaidRsvpIfApplicable(tx);
-    return NextResponse.json({ transaction: tx, rsvp, simulated });
+
+    // Return sanitized receipt fields only (never expose rawInitResponse, rawWebhookPayload, or internal metadata)
+    return NextResponse.json({
+      transaction: {
+        id: tx.id,
+        transactionId: tx.transactionId,
+        eventId: tx.eventId,
+        planCode: tx.planCode,
+        amount: tx.amount,
+        currency: tx.currency,
+        provider: tx.provider,
+        paymentChannel: tx.paymentChannel,
+        status: tx.status,
+        paidAt: tx.paidAt,
+        createdAt: tx.createdAt,
+      },
+      rsvp: rsvp
+        ? {
+            id: rsvp.id,
+            referenceCode: rsvp.referenceCode,
+            ticketToken: rsvp.ticketToken,
+            guestName: rsvp.guestName,
+            guestEmail: rsvp.guestEmail,
+            ticketCount: rsvp.ticketCount,
+            amountPaid: rsvp.amountPaid,
+            status: rsvp.status,
+          }
+        : null,
+      simulated,
+    });
   } catch (error) {
     console.error("GET /api/payments/verify error:", error);
     return NextResponse.json({ error: "Failed to verify payment" }, { status: 500 });

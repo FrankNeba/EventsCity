@@ -26,6 +26,7 @@ import {
   Users,
 } from "lucide-react";
 import { FlyerCanvas } from "./FlyerCanvas";
+import { safeExternalHref } from "@/lib/url-safe";
 import { downloadRegistrationPdfReceipt } from "@/lib/pdf-receipt";
 
 interface SpeakerItem {
@@ -582,11 +583,11 @@ export function EventDetailClient({
                     {event.organizerPhone}
                   </span>
                 )}
-                {event.websiteUrl && (
+                {event.websiteUrl && safeExternalHref(event.websiteUrl, "") && (
                   <a
-                    href={event.websiteUrl}
+                    href={safeExternalHref(event.websiteUrl)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-orange-200 hover:bg-orange-50 text-sage-800"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />

@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { isOrgAdmin } from "@/lib/permissions";
 import { sendOrgInviteEmail } from "@/lib/email";
+import { getCanonicalOrigin } from "@/lib/security";
 
 const orgInviteSchema = z.object({
   email: z.string().trim().email("Valid email is required").toLowerCase(),
@@ -70,6 +71,12 @@ export async function POST(
     }
 
     const { email, role } = parsed.data;
+    if (role === OrganizationRole.OWNER && membership.role !== OrganizationRole.OWNER) {
+      return NextResponse.json(
+        { error: "Only an organization owner can invite another owner" },
+        { status: 403 }
+      );
+    }
     const token = crypto.randomBytes(16).toString("hex");
 
     const invite = await prisma.organizationInvite.upsert({
@@ -99,7 +106,7 @@ export async function POST(
       select: { name: true },
     });
 
-    const inviteUrl = `${req.nextUrl.origin}/invites?token=${encodeURIComponent(invite.token)}`;
+    const inviteUrl = `${getCanonicalOrigin(req)}/invites?token=${encodeURIComponent(invite.token)}`;
     const emailResult = await sendOrgInviteEmail({
       to: invite.email,
       orgName: org?.name || "Organization",

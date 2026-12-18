@@ -18,28 +18,34 @@ function getBucketName(): string {
   return process.env.AWS_S3_BUCKET || "eventscity";
 }
 
-function createClient(): S3Client {
-  return new S3Client({
-    region: process.env.AWS_REGION || "us-east-2",
-    endpoint: process.env.AWS_ENDPOINT_URL_S3,
-    credentials: {
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID || "",
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "",
-    },
-    forcePathStyle: true,
-  });
+const globalForS3 = globalThis as unknown as {
+  efS3Client?: S3Client;
+  efS3BucketChecked?: boolean;
+};
+
+function getS3Client(): S3Client {
+  if (!globalForS3.efS3Client) {
+    globalForS3.efS3Client = new S3Client({
+      region: process.env.AWS_REGION || "us-east-2",
+      endpoint: process.env.AWS_ENDPOINT_URL_S3,
+      credentials: {
+        accessKeyId: process.env.AWS_ACCESS_KEY_ID || "",
+        secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY || "",
+      },
+      forcePathStyle: true,
+    });
+  }
+  return globalForS3.efS3Client;
 }
 
-let bucketChecked = false;
-
 async function ensureBucket(client: S3Client, bucket: string) {
-  if (bucketChecked) return;
+  if (globalForS3.efS3BucketChecked) return;
   try {
     await client.send(new HeadBucketCommand({ Bucket: bucket }));
-    bucketChecked = true;
+    globalForS3.efS3BucketChecked = true;
   } catch {
     await client.send(new CreateBucketCommand({ Bucket: bucket })).catch(() => {});
-    bucketChecked = true;
+    globalForS3.efS3BucketChecked = true;
   }
 }
 
@@ -48,7 +54,7 @@ export async function uploadToNeonS3(params: {
   body: Buffer;
   contentType: string;
 }) {
-  const client = createClient();
+  const client = getS3Client();
   const bucket = getBucketName();
   await ensureBucket(client, bucket);
   await client.send(
@@ -65,7 +71,7 @@ export async function getFromNeonS3(
   key: string
 ): Promise<{ body: Uint8Array; contentType?: string } | null> {
   if (!isNeonS3Configured()) return null;
-  const client = createClient();
+  const client = getS3Client();
   const bucket = getBucketName();
   try {
     const res = await client.send(

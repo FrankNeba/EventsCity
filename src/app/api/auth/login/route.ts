@@ -4,14 +4,25 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { setSessionCookie, signSessionToken, verifyPassword } from "@/lib/auth";
 import { sendVerificationEmail } from "@/lib/email";
+import { getCanonicalOrigin, getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Valid email is required").toLowerCase(),
-  password: z.string().min(1, "Password is required"),
+  password: z.string().min(1, "Password is required").max(200),
 });
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`auth:login:ip:${ip}`, {
+      limit: 20,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!ipLimit.allowed) {
+      return rateLimitResponse(ipLimit, "Too many login attempts. Please wait 15 minutes.");
+    }
+
     const body = await req.json();
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
@@ -22,6 +33,18 @@ export async function POST(req: NextRequest) {
     }
 
     const { email, password } = parsed.data;
+
+    const accountLimit = checkRateLimit(`auth:login:acct:${ip}:${email}`, {
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!accountLimit.allowed) {
+      return rateLimitResponse(
+        accountLimit,
+        "Too many failed attempts for this account. Please try again shortly."
+      );
+    }
+
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user) {
       return NextResponse.json(
@@ -39,20 +62,30 @@ export async function POST(req: NextRequest) {
     }
 
     if (!user.emailVerified) {
-      const rawToken = crypto.randomBytes(32).toString("hex");
-      const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          verificationTokenHash: tokenHash,
-          verificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        },
+      // Rate-limit verification email resends (5 min cooldown per email) to prevent inbox bombing
+      const resendLimit = checkRateLimit(`auth:verify-resend:${user.id}`, {
+        limit: 1,
+        windowMs: 5 * 60 * 1000,
       });
-      await sendVerificationEmail({
-        to: user.email,
-        name: user.name,
-        verifyUrl: `${req.nextUrl.origin}/verify-email?token=${encodeURIComponent(rawToken)}`,
-      });
+
+      if (resendLimit.allowed) {
+        const rawToken = crypto.randomBytes(32).toString("hex");
+        const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            verificationTokenHash: tokenHash,
+            verificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+          },
+        });
+        const origin = getCanonicalOrigin(req);
+        await sendVerificationEmail({
+          to: user.email,
+          name: user.name,
+          verifyUrl: `${origin}/verify-email?token=${encodeURIComponent(rawToken)}`,
+        });
+      }
+
       return NextResponse.json(
         {
           error:

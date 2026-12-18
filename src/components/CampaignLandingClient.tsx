@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { safeExternalHref } from "@/lib/url-safe";
 import {
   ArrowLeft,
   Calendar,
@@ -174,7 +175,7 @@ export function CampaignLandingClient({
 
           <div className="pt-2">
             <Link
-              href={campaign.ctaUrl || `/events/${event.slug}`}
+              href={safeExternalHref(campaign.ctaUrl, `/events/${event.slug}`)}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-orange-300 hover:bg-orange-200 text-slate-950 font-black text-sm"
             >
               {campaign.ctaLabel || "View Event & Register"}

@@ -4,16 +4,27 @@ import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/auth";
 import { sendVerificationEmail } from "@/lib/email";
+import { getCanonicalOrigin, getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
   email: z.string().trim().email("Valid email is required").toLowerCase(),
-  password: z.string().min(6, "Password must be at least 6 characters").max(100),
+  password: z.string().min(8, "Password must be at least 8 characters").max(100),
   organization: z.string().trim().max(100).optional(),
 });
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`auth:register:${ip}`, {
+      limit: 8,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit, "Too many registration attempts. Please try again later.");
+    }
+
     const body = await req.json();
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
@@ -56,10 +67,11 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    const origin = getCanonicalOrigin(req);
     await sendVerificationEmail({
       to: user.email,
       name: user.name,
-      verifyUrl: `${req.nextUrl.origin}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`,
+      verifyUrl: `${origin}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`,
     });
 
     return NextResponse.json(

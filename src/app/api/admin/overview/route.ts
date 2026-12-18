@@ -1,50 +1,64 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { PaymentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdmin } from "@/lib/admin-auth";
+import { PAID_PLAN_CODES } from "@/lib/plans";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const user = await getSessionUser();
-    if (!user || user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Admin access required" }, { status: 403 });
-    }
+    const auth = await requireAdmin(req);
+    if (auth.errorResponse) return auth.errorResponse;
+
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
     const [
       usersCount,
+      verifiedUsersCount,
+      adminsCount,
       organizationsCount,
+      activeSubdomainsCount,
       eventsCount,
+      paidEventsCount,
       rsvpsCount,
       campaignsCount,
-      recentEvents,
+      revenueAgg,
+      visits30dCount,
+      visitsAllTimeCount,
+      countries30dRows,
       recentAuditLogs,
     ] = await Promise.all([
       prisma.user.count(),
+      prisma.user.count({ where: { emailVerified: true } }),
+      prisma.user.count({ where: { role: "ADMIN" } }),
       prisma.organization.count(),
+      prisma.organization.count({ where: { subdomainActive: true } }),
       prisma.eventFlyer.count(),
+      prisma.eventFlyer.count({ where: { planCode: { in: PAID_PLAN_CODES } } }),
       prisma.rsvp.count(),
       prisma.campaign.count(),
-      prisma.eventFlyer.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 15,
-        select: {
-          id: true,
-          slug: true,
-          title: true,
-          status: true,
-          format: true,
-          city: true,
-          organizerName: true,
-          viewsCount: true,
-          createdAt: true,
-          _count: { select: { rsvps: true, campaigns: true } },
+      prisma.paymentTransaction.aggregate({
+        where: {
+          status: PaymentStatus.SUCCESS,
+          provider: { notIn: ["ADMIN_BYPASS", "ADMIN_ADJUSTMENT"] },
         },
+        _sum: { amount: true },
+        _count: { _all: true },
       }),
+      prisma.webVisit.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
+      prisma.webVisit.count(),
+      prisma.$queryRaw<Array<{ countries: bigint; unique_visitors: bigint }>>`
+        SELECT
+          COUNT(DISTINCT "countryCode")::bigint AS countries,
+          COUNT(DISTINCT "visitorHash")::bigint AS unique_visitors
+        FROM "WebVisit"
+        WHERE "createdAt" >= ${thirtyDaysAgo}
+      `,
       prisma.auditLog.findMany({
         orderBy: { createdAt: "desc" },
-        take: 30,
+        take: 40,
         include: {
-          actor: { select: { name: true, email: true } },
-          event: { select: { title: true, slug: true } },
+          actor: { select: { id: true, name: true, email: true } },
+          event: { select: { id: true, title: true, slug: true } },
         },
       }),
     ]);
@@ -52,12 +66,21 @@ export async function GET() {
     return NextResponse.json({
       stats: {
         usersCount,
+        verifiedUsersCount,
+        adminsCount,
         organizationsCount,
+        activeSubdomainsCount,
         eventsCount,
+        paidEventsCount,
         rsvpsCount,
         campaignsCount,
+        totalRevenueXaf: revenueAgg._sum.amount || 0,
+        paidTransactionsCount: revenueAgg._count._all || 0,
+        visits30dCount,
+        visitsAllTimeCount,
+        uniqueVisitors30d: Number(countries30dRows[0]?.unique_visitors || 0),
+        countries30d: Number(countries30dRows[0]?.countries || 0),
       },
-      recentEvents,
       recentAuditLogs,
     });
   } catch (error) {

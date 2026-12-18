@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
 import { sendEventInviteEmail } from "@/lib/email";
+import { getCanonicalOrigin } from "@/lib/security";
 
 const inviteSchema = z.object({
   email: z.string().trim().email("Valid email address is required").toLowerCase(),
@@ -103,7 +104,7 @@ export async function POST(
       target: `${email} (${role})`,
     });
 
-    const inviteUrl = `${req.nextUrl.origin}/invites?token=${encodeURIComponent(invite.token)}`;
+    const inviteUrl = `${getCanonicalOrigin(req)}/invites?token=${encodeURIComponent(invite.token)}`;
     const emailResult = await sendEventInviteEmail({
       to: invite.email,
       eventTitle: event.title,

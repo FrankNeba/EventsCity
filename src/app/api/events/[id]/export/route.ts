@@ -2,14 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canCheckIn, canExportAttendees, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
-
-function escapeCsv(val: unknown): string {
-  const str = String(val ?? "");
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
+import { escapeCsvCell, sanitizeFilenameSegment } from "@/lib/security";
 
 export async function GET(
   req: NextRequest,
@@ -46,7 +39,7 @@ export async function GET(
       eventId: event.id,
       action: "ATTENDEES_CSV_EXPORTED",
       target: event.id,
-      metadata: { count: rsvps.length },
+      metadata: { count: rsvps.length, checkedInOnly },
     });
 
     const headers = [
@@ -63,25 +56,28 @@ export async function GET(
     ];
 
     const rows = rsvps.map((r) => [
-      escapeCsv(r.referenceCode),
-      escapeCsv(r.guestName),
-      escapeCsv(r.guestEmail),
-      escapeCsv(r.guestPhone || ""),
-      escapeCsv(r.ticketCount),
-      escapeCsv(r.status),
-      escapeCsv(r.checkedInAt ? "YES" : "NO"),
-      escapeCsv(r.checkedInAt ? r.checkedInAt.toISOString() : ""),
-      escapeCsv(r.referralCode || ""),
-      escapeCsv(r.createdAt.toISOString()),
+      escapeCsvCell(r.referenceCode),
+      escapeCsvCell(r.guestName),
+      escapeCsvCell(r.guestEmail),
+      escapeCsvCell(r.guestPhone || ""),
+      escapeCsvCell(r.ticketCount),
+      escapeCsvCell(r.status),
+      escapeCsvCell(r.checkedInAt ? "YES" : "NO"),
+      escapeCsvCell(r.checkedInAt ? r.checkedInAt.toISOString() : ""),
+      escapeCsvCell(r.referralCode || ""),
+      escapeCsvCell(r.createdAt.toISOString()),
     ]);
 
     const csv = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+    const safeSlug = sanitizeFilenameSegment(event.slug, "event");
 
     return new NextResponse(csv, {
       status: 200,
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="${event.slug}-${checkedInOnly ? "checked-in" : "attendees"}.csv"`,
+        "Content-Disposition": `attachment; filename="${safeSlug}-${checkedInOnly ? "checked-in" : "attendees"}.csv"`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
       },
     });
   } catch (error) {

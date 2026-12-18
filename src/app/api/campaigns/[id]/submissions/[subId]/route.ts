@@ -32,6 +32,14 @@ export async function PATCH(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
+    // SECURITY: Verify submission strictly belongs to this campaign to prevent cross-tenant IDOR
+    const existingSubmission = await prisma.campaignSubmission.findFirst({
+      where: { id: subId, campaignId: campaign.id },
+    });
+    if (!existingSubmission) {
+      return NextResponse.json({ error: "Submission not found" }, { status: 404 });
+    }
+
     const body = await req.json();
     const parsed = updateSubSchema.safeParse(body);
     if (!parsed.success) {
@@ -39,7 +47,7 @@ export async function PATCH(
     }
 
     const updated = await prisma.campaignSubmission.update({
-      where: { id: subId },
+      where: { id: existingSubmission.id },
       data: { status: parsed.data.status },
     });
 

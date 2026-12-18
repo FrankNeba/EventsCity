@@ -4,6 +4,7 @@ import { FieldType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { optionalMediaUrlSchema, optionalSafeUrlSchema } from "@/lib/security";
 
 const addContentSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -13,14 +14,14 @@ const addContentSchema = z.discriminatedUnion("kind", [
     organization: z.string().trim().max(100).optional().nullable(),
     topic: z.string().trim().max(160).optional().nullable(),
     bio: z.string().trim().max(600).optional().nullable(),
-    photoUrl: z.string().trim().max(300).optional().nullable(),
+    photoUrl: optionalMediaUrlSchema,
   }),
   z.object({
     kind: z.literal("sponsor"),
     name: z.string().trim().min(2).max(100),
     tier: z.string().trim().max(40).default("Partner"),
-    logoUrl: z.string().trim().max(300).optional().nullable(),
-    websiteUrl: z.string().trim().max(300).optional().nullable(),
+    logoUrl: optionalMediaUrlSchema,
+    websiteUrl: optionalSafeUrlSchema,
   }),
   z.object({
     kind: z.literal("session"),
@@ -30,7 +31,7 @@ const addContentSchema = z.discriminatedUnion("kind", [
     endTime: z.string().trim().max(40).optional().nullable(),
     room: z.string().trim().max(80).optional().nullable(),
     speakerName: z.string().trim().max(100).optional().nullable(),
-    imageUrl: z.string().trim().max(300).optional().nullable(),
+    imageUrl: optionalMediaUrlSchema,
   }),
   z.object({
     kind: z.literal("announcement"),
@@ -69,6 +70,14 @@ export async function GET(
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
+    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
+      const user = await getSessionUser();
+      const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
+      if (!access) {
+        return NextResponse.json({ error: "Event not found" }, { status: 404 });
+      }
+    }
+
     return NextResponse.json({
       speakers: event.speakers,
       sponsors: event.sponsors,
@@ -97,6 +106,14 @@ export async function POST(
     const { event, access } = await getEventWithAccess(id, user.id, user.role);
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
+    }
+
+    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
+      const user = await getSessionUser();
+      const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
+      if (!access) {
+        return NextResponse.json({ error: "Event not found" }, { status: 404 });
+      }
     }
     if (!canManageEvent(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -208,6 +225,14 @@ export async function DELETE(
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
+
+    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
+      const user = await getSessionUser();
+      const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
+      if (!access) {
+        return NextResponse.json({ error: "Event not found" }, { status: 404 });
+      }
+    }
     if (!canManageEvent(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -302,6 +327,14 @@ export async function PATCH(
     const { event, access } = await getEventWithAccess(id, user.id, user.role);
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
+    }
+
+    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
+      const user = await getSessionUser();
+      const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
+      if (!access) {
+        return NextResponse.json({ error: "Event not found" }, { status: 404 });
+      }
     }
     if (!canManageEvent(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

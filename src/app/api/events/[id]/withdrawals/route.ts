@@ -1,27 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 const withdrawalSchema = z.object({
-  amount: z.number().positive("Withdrawal amount must be greater than 0"),
+  amount: z.number().positive("Withdrawal amount must be greater than 0").max(100_000_000),
   momoNumber: z.string().trim().min(6, "MoMo number is required").max(40),
   momoName: z.string().trim().min(2, "MoMo account name is required").max(100),
   provider: z.string().trim().min(2).max(40).default("MTN MoMo"),
 });
 
-async function computeEventBalance(eventId: string) {
+async function computeEventBalance(
+  eventId: string,
+  db: Prisma.TransactionClient | typeof prisma = prisma
+) {
   const [rsvpAgg, withdrawalAgg, withdrawals] = await Promise.all([
-    prisma.rsvp.aggregate({
+    db.rsvp.aggregate({
       where: { eventId },
       _sum: { amountPaid: true },
     }),
-    prisma.eventWithdrawal.aggregate({
+    db.eventWithdrawal.aggregate({
       where: { eventId, status: { in: ["PENDING", "COMPLETED"] } },
       _sum: { amount: true },
     }),
-    prisma.eventWithdrawal.findMany({
+    db.eventWithdrawal.findMany({
       where: { eventId },
       orderBy: { createdAt: "desc" },
     }),
@@ -83,6 +88,14 @@ export async function POST(
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
 
+    const limit = checkRateLimit(`withdrawals:${user.id}`, {
+      limit: 10,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit, "Too many withdrawal requests. Please wait a moment.");
+    }
+
     const { event, access } = await getEventWithAccess(id, user.id, user.role);
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
@@ -101,28 +114,47 @@ export async function POST(
     }
 
     const { amount, momoNumber, momoName, provider } = parsed.data;
-    const balance = await computeEventBalance(event.id);
 
-    if (amount > balance.availableBalance) {
+    // Atomic row-locked transaction prevents concurrent double-spend withdrawals
+    const txResult = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT id FROM "EventFlyer" WHERE id = ${event.id} FOR UPDATE`;
+      const balance = await computeEventBalance(event.id, tx);
+
+      if (amount > balance.availableBalance) {
+        return {
+          ok: false as const,
+          availableBalance: balance.availableBalance,
+        };
+      }
+
+      const withdrawal = await tx.eventWithdrawal.create({
+        data: {
+          eventId: event.id,
+          amount,
+          currency: event.currency,
+          momoNumber,
+          momoName,
+          provider,
+          status: "PENDING",
+        },
+      });
+
+      const updatedBalance = await computeEventBalance(event.id, tx);
+      return {
+        ok: true as const,
+        withdrawal,
+        updatedBalance,
+      };
+    });
+
+    if (!txResult.ok) {
       return NextResponse.json(
         {
-          error: `Requested amount exceeds available balance (${balance.availableBalance.toLocaleString()} ${event.currency})`,
+          error: `Requested amount exceeds available balance (${txResult.availableBalance.toLocaleString()} ${event.currency})`,
         },
         { status: 400 }
       );
     }
-
-    const withdrawal = await prisma.eventWithdrawal.create({
-      data: {
-        eventId: event.id,
-        amount,
-        currency: event.currency,
-        momoNumber,
-        momoName,
-        provider,
-        status: "PENDING",
-      },
-    });
 
     await recordAuditLog({
       actorId: user.id,
@@ -131,9 +163,8 @@ export async function POST(
       target: `${amount} ${event.currency} -> ${momoNumber} (${momoName})`,
     });
 
-    const updatedBalance = await computeEventBalance(event.id);
     return NextResponse.json(
-      { withdrawal, currency: event.currency, ...updatedBalance },
+      { withdrawal: txResult.withdrawal, currency: event.currency, ...txResult.updatedBalance },
       { status: 201 }
     );
   } catch (error) {

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { recordAnalyticsEvent } from "@/lib/permissions";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 const trackSchema = z.object({
   action: z.enum(["VIEW", "GENERATE", "DOWNLOAD", "SHARE"]),
@@ -14,6 +16,14 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`campaign:track:${ip}`, {
+      limit: 60,
+      windowMs: 5 * 60 * 1000,
+    });
+    if (!rate.allowed) {
+      return rateLimitResponse(rate);
+    }
     const { id } = await context.params;
     const body = await req.json().catch(() => ({}));
     const parsed = trackSchema.safeParse(body);

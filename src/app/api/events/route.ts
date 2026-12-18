@@ -4,6 +4,7 @@ import { EventFormat, EventStatus, EventVisibility, Prisma } from "@prisma/clien
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/permissions";
+import { optionalMediaUrlSchema, optionalSafeUrlSchema } from "@/lib/security";
 
 function slugify(input: string): string {
   const base = input
@@ -24,7 +25,7 @@ const createEventSchema = z.object({
   visibility: z.nativeEnum(EventVisibility).default(EventVisibility.PUBLIC),
   theme: z.string().trim().default("ocean-pulse"),
   layout: z.string().trim().default("poster"),
-  coverImageUrl: z.string().trim().optional().nullable(),
+  coverImageUrl: optionalMediaUrlSchema,
   flyerBadge: z.string().trim().max(32).optional().nullable(),
   accentColor: z.string().trim().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid hex color").default("#3d5c3d"),
   secondaryColor: z.string().trim().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid hex color").default("#fed7aa"),
@@ -37,7 +38,7 @@ const createEventSchema = z.object({
   address: z.string().trim().max(200).optional().nullable(),
   city: z.string().trim().max(80).optional().nullable(),
   country: z.string().trim().max(80).optional().nullable(),
-  onlineUrl: z.string().trim().max(300).optional().nullable(),
+  onlineUrl: optionalSafeUrlSchema,
   isFree: z.boolean().default(true),
   ticketPrice: z.number().min(0).default(0),
   currency: z.string().trim().default("XAF"),
@@ -48,7 +49,7 @@ const createEventSchema = z.object({
   organizerName: z.string().trim().min(2, "Organizer name is required").max(100),
   organizerEmail: z.string().trim().email().optional().nullable().or(z.literal("")),
   organizerPhone: z.string().trim().max(40).optional().nullable(),
-  websiteUrl: z.string().trim().max(300).optional().nullable(),
+  websiteUrl: optionalSafeUrlSchema,
   tags: z.array(z.string().trim()).max(10).default([]),
   status: z.enum(["PUBLISHED", "DRAFT"]).default("PUBLISHED"),
   organizationId: z.string().optional().nullable(),
@@ -63,7 +64,10 @@ export async function GET(req: NextRequest) {
     const city = searchParams.get("city")?.trim() || "";
     const featured = searchParams.get("featured") === "true";
     const mine = searchParams.get("mine") === "true";
-    const limit = Math.min(Number(searchParams.get("limit") || 40), 100);
+    const rawLimit = Number(searchParams.get("limit") || 40);
+    const limit = Number.isFinite(rawLimit)
+      ? Math.max(1, Math.min(Math.floor(rawLimit), 100))
+      : 40;
 
     const sessionUser = await getSessionUser();
 
@@ -184,16 +188,29 @@ export async function POST(req: NextRequest) {
 
     let validOrgId: string | null = null;
     if (data.organizationId && sessionUser) {
-      const membership = await prisma.organizationMember.findUnique({
-        where: {
-          organizationId_userId: {
-            organizationId: data.organizationId,
-            userId: sessionUser.id,
+      if (sessionUser.role === "ADMIN") {
+        const orgExists = await prisma.organization.findUnique({
+          where: { id: data.organizationId },
+          select: { id: true },
+        });
+        if (orgExists) validOrgId = orgExists.id;
+      } else {
+        const membership = await prisma.organizationMember.findUnique({
+          where: {
+            organizationId_userId: {
+              organizationId: data.organizationId,
+              userId: sessionUser.id,
+            },
           },
-        },
-      });
-      if (membership) {
-        validOrgId = data.organizationId;
+        });
+        if (
+          membership &&
+          (membership.role === "OWNER" ||
+            membership.role === "ADMIN" ||
+            membership.role === "MANAGER")
+        ) {
+          validOrgId = data.organizationId;
+        }
       }
     }
 

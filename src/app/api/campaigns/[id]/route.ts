@@ -4,6 +4,7 @@ import { CampaignStatus, EventVisibility, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageCampaigns, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { optionalSafeCtaUrlSchema } from "@/lib/security";
 
 const updateCampaignSchema = z.object({
   title: z.string().trim().min(2).max(120).optional(),
@@ -17,7 +18,7 @@ const updateCampaignSchema = z.object({
   generationLimit: z.number().int().positive().optional().nullable(),
   approvalRequired: z.boolean().optional(),
   ctaLabel: z.string().trim().max(60).optional().nullable(),
-  ctaUrl: z.string().trim().max(300).optional().nullable(),
+  ctaUrl: optionalSafeCtaUrlSchema,
   templateDesignJson: z.unknown().optional().nullable(),
   configJson: z.unknown().optional().nullable(),
 });

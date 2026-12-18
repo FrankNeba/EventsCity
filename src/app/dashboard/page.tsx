@@ -47,23 +47,33 @@ export default async function DashboardPage() {
     );
   }
 
-  const memberships = await prisma.organizationMember.findMany({
-    where: { userId: user.id },
-    include: {
-      organization: {
-        include: { _count: { select: { members: true, events: true } } },
+  const [memberships, acceptedInvites, bookmarks] = await Promise.all([
+    prisma.organizationMember.findMany({
+      where: { userId: user.id },
+      include: {
+        organization: {
+          include: { _count: { select: { members: true, events: true } } },
+        },
       },
-    },
-  });
+    }),
+    prisma.eventInvite.findMany({
+      where: {
+        status: "ACCEPTED",
+        OR: [{ acceptedById: user.id }, { email: user.email.toLowerCase() }],
+      },
+      select: { eventId: true },
+    }),
+    prisma.bookmark.findMany({
+      where: { userId: user.id },
+      include: {
+        event: {
+          include: { _count: { select: { rsvps: true, campaigns: true } } },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+  ]);
   const orgIds = memberships.map((m) => m.organizationId);
-
-  const acceptedInvites = await prisma.eventInvite.findMany({
-    where: {
-      status: "ACCEPTED",
-      OR: [{ acceptedById: user.id }, { email: user.email.toLowerCase() }],
-    },
-    select: { eventId: true },
-  });
   const invitedEventIds = acceptedInvites.map((i) => i.eventId);
 
   const myEvents = await prisma.eventFlyer.findMany({
@@ -76,16 +86,6 @@ export default async function DashboardPage() {
     },
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { rsvps: true, campaigns: true } } },
-  });
-
-  const bookmarks = await prisma.bookmark.findMany({
-    where: { userId: user.id },
-    include: {
-      event: {
-        include: { _count: { select: { rsvps: true, campaigns: true } } },
-      },
-    },
-    orderBy: { createdAt: "desc" },
   });
 
   const serialize = (ev: (typeof myEvents)[number]) => ({

@@ -116,6 +116,8 @@ model User {
   auditLogs       AuditLog[]
 
   @@index([email])
+  @@index([role])
+  @@index([createdAt])
   @@index([verificationTokenHash])
   @@index([resetTokenHash])
 }
@@ -219,6 +221,9 @@ model EventFlyer {
   updatedAt DateTime @updatedAt
 
   @@index([status, startDate])
+  @@index([isFeatured, startDate])
+  @@index([planCode])
+  @@index([createdAt])
   @@index([category])
   @@index([city])
   @@index([authorId])
@@ -503,6 +508,8 @@ model PaymentTransaction {
   @@index([userId])
   @@index([eventId])
   @@index([status])
+  @@index([planCode, status])
+  @@index([createdAt])
   @@index([transactionId])
 }
 
@@ -566,4 +573,23 @@ model OrganizationInvite {
   @@unique([organizationId, email])
   @@index([email, status])
   @@index([token])
+}
+
+model WebVisit {
+  id           String   @id @default(cuid())
+  path         String
+  countryCode  String   @default("XX")
+  countryName  String   @default("Unknown")
+  city         String?
+  referrerHost String?
+  deviceType   String   @default("desktop")
+  browser      String   @default("Other")
+  visitorHash  String
+  userId       String?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([countryCode, createdAt])
+  @@index([path, createdAt])
+  @@index([visitorHash, createdAt])
 }

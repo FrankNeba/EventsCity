@@ -3,6 +3,7 @@ import { OrganizationRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { isOrgAdmin } from "@/lib/permissions";
+import { isSafeUrl } from "@/lib/security";
 
 async function getMembership(organizationId: string, userId: string) {
   return prisma.organizationMember.findUnique({
@@ -96,8 +97,11 @@ export async function PATCH(
       if (!target) {
         return NextResponse.json({ error: "Member not found" }, { status: 404 });
       }
-      if (target.role === "OWNER" && membership.role !== "OWNER") {
-        return NextResponse.json({ error: "Only an owner can change an owner's role" }, { status: 403 });
+      if ((target.role === "OWNER" || role === "OWNER") && membership.role !== "OWNER") {
+        return NextResponse.json(
+          { error: "Only an organization owner can assign or change an owner role" },
+          { status: 403 }
+        );
       }
       if (target.role === "OWNER" && role !== "OWNER") {
         const ownerCount = await prisma.organizationMember.count({
@@ -161,10 +165,25 @@ export async function PATCH(
       typeof body.brandColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(body.brandColor.trim())
         ? body.brandColor.trim()
         : undefined;
-    const websiteUrl =
+    const websiteUrlRaw =
       typeof body.websiteUrl === "string" ? body.websiteUrl.trim() || null : undefined;
-    const logoUrl =
+    const logoUrlRaw =
       typeof body.logoUrl === "string" ? body.logoUrl.trim() || null : undefined;
+
+    if (websiteUrlRaw && !isSafeUrl(websiteUrlRaw)) {
+      return NextResponse.json(
+        { error: "Website URL must start with http:// or https://" },
+        { status: 400 }
+      );
+    }
+    if (logoUrlRaw && !isSafeUrl(logoUrlRaw, { allowRelativeFiles: true })) {
+      return NextResponse.json(
+        { error: "Logo URL must be a valid https://, http://, or uploaded image path" },
+        { status: 400 }
+      );
+    }
+    const websiteUrl = websiteUrlRaw;
+    const logoUrl = logoUrlRaw;
 
     if (name !== undefined && name.length < 2) {
       return NextResponse.json(

@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Zap,
   Calendar,
   PlusCircle,
   LayoutDashboard,
@@ -98,16 +97,7 @@ export function Navbar({
             {navLinks.map((item) => {
               const Icon = item.icon;
               const active = pathname.startsWith(item.href);
-              if (
-    isSubdomain ||
-    (pathname.startsWith("/events/") && pathname !== "/events") ||
-    pathname.startsWith("/org/") ||
-    pathname.startsWith("/c/")
-  ) {
-    return null;
-  }
-
-  return (
+              return (
                 <Link
                   key={item.href}
                   href={item.href}
@@ -208,16 +198,7 @@ export function Navbar({
           {navLinks.map((item) => {
             const Icon = item.icon;
             const active = pathname.startsWith(item.href);
-            if (
-    isSubdomain ||
-    (pathname.startsWith("/events/") && pathname !== "/events") ||
-    pathname.startsWith("/org/") ||
-    pathname.startsWith("/c/")
-  ) {
-    return null;
-  }
-
-  return (
+            return (
               <Link
                 key={item.href}
                 href={item.href}

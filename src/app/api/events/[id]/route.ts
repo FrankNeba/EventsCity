@@ -4,6 +4,7 @@ import { EventFormat, EventStatus, EventVisibility, Prisma } from "@prisma/clien
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { optionalMediaUrlSchema, optionalSafeUrlSchema } from "@/lib/security";
 
 const updateEventSchema = z.object({
   title: z.string().trim().min(3).max(120).optional(),
@@ -14,7 +15,7 @@ const updateEventSchema = z.object({
   visibility: z.nativeEnum(EventVisibility).optional(),
   theme: z.string().trim().optional(),
   layout: z.string().trim().optional(),
-  coverImageUrl: z.string().trim().optional().nullable(),
+  coverImageUrl: optionalMediaUrlSchema,
   flyerBadge: z.string().trim().max(32).optional().nullable(),
   accentColor: z.string().trim().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid hex color").optional(),
   secondaryColor: z.string().trim().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid hex color").optional(),
@@ -27,7 +28,7 @@ const updateEventSchema = z.object({
   address: z.string().trim().max(200).optional().nullable(),
   city: z.string().trim().max(80).optional().nullable(),
   country: z.string().trim().max(80).optional().nullable(),
-  onlineUrl: z.string().trim().max(300).optional().nullable(),
+  onlineUrl: optionalSafeUrlSchema,
   isFree: z.boolean().optional(),
   ticketPrice: z.number().min(0).optional(),
   currency: z.string().trim().min(2).max(10).optional(),
@@ -38,7 +39,7 @@ const updateEventSchema = z.object({
   organizerName: z.string().trim().min(2).max(100).optional(),
   organizerEmail: z.string().trim().email().optional().nullable().or(z.literal("")),
   organizerPhone: z.string().trim().max(40).optional().nullable(),
-  websiteUrl: z.string().trim().max(300).optional().nullable(),
+  websiteUrl: optionalSafeUrlSchema,
   tags: z.array(z.string().trim()).max(10).optional(),
   status: z.nativeEnum(EventStatus).optional(),
 });
@@ -68,6 +69,18 @@ export async function GET(
 
     if (!event) {
       return NextResponse.json({ error: "Event flyer not found" }, { status: 404 });
+    }
+
+    if (event.status === EventStatus.DRAFT || event.visibility === EventVisibility.PRIVATE) {
+      const sessionUser = await getSessionUser();
+      const { access } = await getEventWithAccess(
+        event.id,
+        sessionUser?.id,
+        sessionUser?.role
+      );
+      if (!access) {
+        return NextResponse.json({ error: "Event flyer not found" }, { status: 404 });
+      }
     }
 
     return NextResponse.json({ event });

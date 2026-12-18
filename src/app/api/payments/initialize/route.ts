@@ -4,19 +4,22 @@ import crypto from "crypto";
 import { PaymentStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
-import { canManageEvent, getEventWithAccess } from "@/lib/permissions";
+import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
 import {
   getPayunitCallbackOrigin,
   getPayunitConfig,
   initializePayunitGateway,
 } from "@/lib/payunit";
+import { planEnablesFeatured, planEnablesSubdomain } from "@/lib/plans";
+import { getCanonicalOrigin } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
+// SECURITY: Never accept client-supplied `amount` or `currency`.
+// Prices are strictly resolved server-side from the PricingPlan catalog.
 const initSchema = z.object({
-  planCode: z.string().trim().min(1).default("PRO_PROMOTE"),
+  planCode: z.string().trim().min(1).max(40).default("PRO_PROMOTE"),
   eventId: z.string().trim().min(1, "Please select an event to pay for"),
-  amount: z.number().int().min(0).optional(),
-  currency: z.string().trim().default("XAF"),
-  paymentCountry: z.string().trim().default("CM"),
+  paymentCountry: z.string().trim().min(2).max(4).default("CM"),
 });
 
 export async function POST(req: NextRequest) {
@@ -29,6 +32,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const limit = checkRateLimit(`payments:init:${sessionUser.id}`, {
+      limit: 20,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit, "Too many payment attempts. Please wait a moment.");
+    }
+
     const body = await req.json();
     const parsed = initSchema.safeParse(body);
     if (!parsed.success) {
@@ -39,7 +50,7 @@ export async function POST(req: NextRequest) {
     }
 
     const payunitCfg = getPayunitConfig();
-    const { planCode, eventId, currency, paymentCountry } = parsed.data;
+    const { planCode, eventId, paymentCountry } = parsed.data;
 
     const { event, access } = await getEventWithAccess(eventId, sessionUser.id, sessionUser.role);
     if (!event) {
@@ -52,52 +63,66 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const plan = await prisma.pricingPlan.findUnique({
-      where: { code: planCode },
+    const plan = await prisma.pricingPlan.findFirst({
+      where: { code: planCode, isActive: true },
     });
+    if (!plan) {
+      return NextResponse.json(
+        { error: "Invalid or inactive pricing plan selected" },
+        { status: 400 }
+      );
+    }
 
-    const resolvedAmount = parsed.data.amount ?? plan?.amount ?? 5000;
-    const resolvedCurrency = plan?.currency || currency;
+    const resolvedAmount = plan.amount;
+    const resolvedCurrency = plan.currency;
 
     // Generate unique idempotent transaction ID
-    const transactionId = `EF_${Date.now()}_${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+    const transactionId = `EF_${Date.now()}_${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
 
     // Admin users always get paid status unlocked without payment
-    if (sessionUser?.role === "ADMIN") {
-      const tx = await prisma.paymentTransaction.create({
-        data: {
-          transactionId,
-          userId: sessionUser.id,
-          eventId: eventId || null,
-          planCode,
-          amount: resolvedAmount,
-          currency: resolvedCurrency,
-          provider: "ADMIN_BYPASS",
-          status: PaymentStatus.SUCCESS,
-          paidAt: new Date(),
-          metadata: { adminBypass: true },
-        },
-      });
-      if (eventId) {
-        const ev = await prisma.eventFlyer
-          .update({
-            where: { id: eventId },
-            data: {
-              planCode,
-              ...(resolvedAmount >= 5000 ? { isFeatured: true } : {}),
-            },
-            select: { organizationId: true },
-          })
-          .catch(() => null);
-        if (resolvedAmount >= 2000 && ev?.organizationId) {
-          await prisma.organization
-            .update({
-              where: { id: ev.organizationId },
-              data: { subdomainActive: true },
-            })
-            .catch(() => {});
+    if (sessionUser.role === "ADMIN") {
+      const tx = await prisma.$transaction(async (db) => {
+        const createdTx = await db.paymentTransaction.create({
+          data: {
+            transactionId,
+            userId: sessionUser.id,
+            eventId: event.id,
+            planCode: plan.code,
+            amount: resolvedAmount,
+            currency: resolvedCurrency,
+            provider: "ADMIN_BYPASS",
+            status: PaymentStatus.SUCCESS,
+            paidAt: new Date(),
+            metadata: { adminBypass: true },
+          },
+        });
+
+        await db.eventFlyer.update({
+          where: { id: event.id },
+          data: {
+            planCode: plan.code,
+            isFeatured: planEnablesFeatured(plan.code),
+          },
+        });
+
+        if (planEnablesSubdomain(plan.code) && event.organizationId) {
+          await db.organization.update({
+            where: { id: event.organizationId },
+            data: { subdomainActive: true },
+          });
         }
-      }
+
+        return createdTx;
+      });
+
+      await recordAuditLog({
+        actorId: sessionUser.id,
+        eventId: event.id,
+        action: "ADMIN_PLAN_UNLOCKED",
+        target: event.id,
+        metadata: { planCode: plan.code, amount: resolvedAmount },
+      });
+
       return NextResponse.json({
         transaction: tx,
         paymentsEnabled: false,
@@ -106,39 +131,39 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // If free launch mode is active & user requests a free/unlocked action
-    if (!payunitCfg.paymentsEnabled && resolvedAmount === 0) {
+    // Free plan (0 XAF) — no gateway call needed; never grants paid perks
+    if (resolvedAmount === 0) {
       const tx = await prisma.paymentTransaction.create({
         data: {
           transactionId,
-          userId: sessionUser?.id || null,
-          eventId: eventId || null,
-          planCode,
+          userId: sessionUser.id,
+          eventId: event.id,
+          planCode: plan.code,
           amount: 0,
           currency: resolvedCurrency,
           provider: "PAYUNIT",
           status: PaymentStatus.SUCCESS,
           paidAt: new Date(),
-          metadata: { freeLaunchMode: true },
+          metadata: { freePlan: true },
         },
       });
       return NextResponse.json({
         transaction: tx,
-        paymentsEnabled: false,
-        message: "All features are currently free during launch.",
+        paymentsEnabled: payunitCfg.paymentsEnabled,
+        message: "Free plan confirmed for this event.",
       });
     }
 
-    const callbackOrigin = getPayunitCallbackOrigin(req.nextUrl.origin);
+    const callbackOrigin = getPayunitCallbackOrigin(getCanonicalOrigin(req));
     const returnUrl = `${callbackOrigin}/dashboard/billing?tx=${encodeURIComponent(transactionId)}`;
     const notifyUrl = `${callbackOrigin}/api/payments/webhook`;
 
     const tx = await prisma.paymentTransaction.create({
       data: {
         transactionId,
-        userId: sessionUser?.id || null,
-        eventId: eventId || null,
-        planCode,
+        userId: sessionUser.id,
+        eventId: event.id,
+        planCode: plan.code,
         amount: resolvedAmount,
         currency: resolvedCurrency,
         provider: "PAYUNIT",
@@ -175,7 +200,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error: gatewayRes.message || "PayUnit initialization failed",
-          transaction: updated,
+          transaction: {
+            id: updated.id,
+            transactionId: updated.transactionId,
+            status: updated.status,
+          },
         },
         { status: 502 }
       );
@@ -183,7 +212,15 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(
       {
-        transaction: updated,
+        transaction: {
+          id: updated.id,
+          transactionId: updated.transactionId,
+          planCode: updated.planCode,
+          amount: updated.amount,
+          currency: updated.currency,
+          status: updated.status,
+          checkoutUrl: updated.checkoutUrl,
+        },
         checkoutUrl: gatewayRes.checkoutUrl,
         simulated: gatewayRes.simulated,
         paymentsEnabled: payunitCfg.paymentsEnabled,

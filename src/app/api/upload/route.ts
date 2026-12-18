@@ -4,15 +4,10 @@ import path from "path";
 import crypto from "crypto";
 import { getSessionUser } from "@/lib/auth";
 import { isNeonS3Configured, uploadToNeonS3 } from "@/lib/s3";
+import { detectImageMagicBytes } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8 MB
-const ALLOWED_TYPES: Record<string, string> = {
-  "image/jpeg": ".jpg",
-  "image/jpg": ".jpg",
-  "image/png": ".png",
-  "image/webp": ".webp",
-  "image/gif": ".gif",
-};
 
 function getUploadDir() {
   return path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.UPLOAD_DIR || "./uploads");
@@ -24,6 +19,15 @@ export async function POST(req: NextRequest) {
     if (!user) {
       return NextResponse.json({ error: "Authentication required" }, { status: 401 });
     }
+
+    const limit = checkRateLimit(`upload:${user.id}`, {
+      limit: 30,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit, "Upload rate limit reached. Please wait a few minutes.");
+    }
+
     const formData = await req.formData();
     const file = formData.get("file");
 
@@ -31,29 +35,29 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "No image file provided" }, { status: 400 });
     }
 
-    const ext = ALLOWED_TYPES[file.type];
-    if (!ext) {
+    if (file.size === 0 || file.size > MAX_FILE_SIZE) {
       return NextResponse.json(
-        { error: "Unsupported file type. Use JPG, PNG, WebP, or GIF." },
+        { error: "Image must be between 1 byte and 8MB." },
         { status: 400 }
       );
     }
 
-    if (file.size > MAX_FILE_SIZE) {
-      return NextResponse.json(
-        { error: "Image exceeds 8MB maximum size." },
-        { status: 400 }
-      );
-    }
-
-    const filename = `flyer-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${ext}`;
     const buffer = Buffer.from(await file.arrayBuffer());
+    const detected = detectImageMagicBytes(buffer);
+    if (!detected) {
+      return NextResponse.json(
+        { error: "Invalid image file. Only genuine JPG, PNG, WebP, or GIF images are accepted." },
+        { status: 400 }
+      );
+    }
+
+    const filename = `flyer-${Date.now()}-${crypto.randomBytes(6).toString("hex")}${detected.ext}`;
 
     if (isNeonS3Configured()) {
       await uploadToNeonS3({
         key: filename,
         body: buffer,
-        contentType: file.type,
+        contentType: detected.mime,
       });
     } else {
       const uploadDir = getUploadDir();
@@ -66,8 +70,8 @@ export async function POST(req: NextRequest) {
       {
         url: `/api/files/${filename}`,
         filename,
-        size: file.size,
-        mimeType: file.type,
+        size: buffer.length,
+        mimeType: detected.mime,
         storage: isNeonS3Configured() ? "neon-s3" : "local",
       },
       { status: 201 }

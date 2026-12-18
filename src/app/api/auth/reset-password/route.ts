@@ -3,14 +3,25 @@ import { z } from "zod";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { hashPassword } from "@/lib/auth";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 const resetSchema = z.object({
-  token: z.string().trim().min(10, "Reset token is required"),
-  password: z.string().min(6, "Password must be at least 6 characters").max(100),
+  token: z.string().trim().min(10, "Reset token is required").max(256),
+  password: z.string().min(8, "Password must be at least 8 characters").max(100),
 });
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`auth:reset:${ip}`, {
+      limit: 10,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit, "Too many reset attempts. Please try again later.");
+    }
+
     const body = await req.json();
     const parsed = resetSchema.safeParse(body);
     if (!parsed.success) {

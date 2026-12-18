@@ -3,6 +3,7 @@ import { z } from "zod";
 import { OrganizationRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { optionalSafeUrlSchema } from "@/lib/security";
 
 const RESERVED_SLUGS = new Set(["www", "api", "app", "admin", "mail"]);
 
@@ -15,8 +16,12 @@ const createOrgSchema = z.object({
     .regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/, "Subdomain slug must use lowercase letters, numbers, and hyphens")
     .optional(),
   description: z.string().trim().max(500).optional().nullable(),
-  brandColor: z.string().trim().default("#3d5c3d"),
-  websiteUrl: z.string().trim().max(300).optional().nullable(),
+  brandColor: z
+    .string()
+    .trim()
+    .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid hex color")
+    .default("#3d5c3d"),
+  websiteUrl: optionalSafeUrlSchema,
 });
 
 function slugifyOrg(name: string) {

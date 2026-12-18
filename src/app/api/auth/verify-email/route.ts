@@ -2,12 +2,23 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { setSessionCookie, signSessionToken } from "@/lib/auth";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`auth:verify:${ip}`, {
+      limit: 15,
+      windowMs: 15 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit, "Too many verification attempts. Please try again shortly.");
+    }
+
     const body = (await req.json().catch(() => ({}))) as { token?: string };
     const rawToken = body.token?.trim();
-    if (!rawToken) {
+    if (!rawToken || rawToken.length > 256) {
       return NextResponse.json({ error: "Verification token is required" }, { status: 400 });
     }
 

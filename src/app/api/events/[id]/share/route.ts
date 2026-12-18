@@ -1,11 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`event:share:${ip}`, {
+      limit: 30,
+      windowMs: 5 * 60 * 1000,
+    });
+    if (!rate.allowed) {
+      return rateLimitResponse(rate);
+    }
+
     const { id } = await context.params;
     const event = await prisma.eventFlyer.findFirst({
       where: { OR: [{ id }, { slug: id }] },

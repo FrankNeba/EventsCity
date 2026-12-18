@@ -11,6 +11,8 @@ const MIME_MAP: Record<string, string> = {
   ".gif": "image/gif",
 };
 
+const SAFE_IMAGE_MIMES = new Set(Object.values(MIME_MAP));
+
 export async function GET(
   _req: NextRequest,
   context: { params: Promise<{ filename: string }> }
@@ -18,20 +20,38 @@ export async function GET(
   try {
     const { filename } = await context.params;
     const safeName = path.basename(filename);
-    if (!safeName || safeName !== filename || safeName.startsWith(".")) {
+    if (
+      !safeName ||
+      safeName !== filename ||
+      safeName.startsWith(".") ||
+      !/^[a-zA-Z0-9._-]+$/.test(safeName)
+    ) {
       return NextResponse.json({ error: "Invalid filename" }, { status: 400 });
     }
 
     const ext = path.extname(safeName).toLowerCase();
-    const fallbackMime = MIME_MAP[ext] || "application/octet-stream";
+    const expectedMime = MIME_MAP[ext];
+    if (!expectedMime) {
+      return NextResponse.json({ error: "Unsupported file type" }, { status: 400 });
+    }
+
+    const securityHeaders = {
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    };
 
     const s3Obj = await getFromNeonS3(safeName);
     if (s3Obj) {
+      const safeContentType =
+        s3Obj.contentType && SAFE_IMAGE_MIMES.has(s3Obj.contentType)
+          ? s3Obj.contentType
+          : expectedMime;
       return new NextResponse(Buffer.from(s3Obj.body), {
         status: 200,
         headers: {
-          "Content-Type": s3Obj.contentType || fallbackMime,
-          "Cache-Control": "public, max-age=31536000, immutable",
+          "Content-Type": safeContentType,
+          ...securityHeaders,
         },
       });
     }
@@ -46,8 +66,8 @@ export async function GET(
     return new NextResponse(data, {
       status: 200,
       headers: {
-        "Content-Type": fallbackMime,
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type": expectedMime,
+        ...securityHeaders,
       },
     });
   } catch {

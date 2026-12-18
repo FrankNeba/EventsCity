@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { maskEmail } from "@/lib/security";
 
 const respondSchema = z.object({
   kind: z.enum(["event", "org"]).default("event"),
@@ -42,8 +43,12 @@ export async function GET(req: NextRequest) {
         authenticated: false,
         invites: [],
         orgInvites: [],
-        tokenInvite,
-        tokenOrgInvite,
+        tokenInvite: tokenInvite
+          ? { ...tokenInvite, email: maskEmail(tokenInvite.email) }
+          : null,
+        tokenOrgInvite: tokenOrgInvite
+          ? { ...tokenOrgInvite, email: maskEmail(tokenOrgInvite.email) }
+          : null,
       });
     }
 
@@ -111,8 +116,14 @@ export async function POST(req: NextRequest) {
       }
       if (invite.email.toLowerCase() !== user.email.toLowerCase() && invite.acceptedById !== user.id) {
         return NextResponse.json(
-          { error: `This invite was sent to ${invite.email}. Please sign in with that email.` },
+          { error: "This invitation was sent to a different email address." },
           { status: 403 }
+        );
+      }
+      if (invite.status !== "PENDING") {
+        return NextResponse.json(
+          { error: `This invitation has already been ${invite.status.toLowerCase()}.` },
+          { status: 409 }
         );
       }
 
@@ -128,20 +139,29 @@ export async function POST(req: NextRequest) {
       });
 
       if (action === "ACCEPT") {
-        await prisma.organizationMember.upsert({
+        const existingMember = await prisma.organizationMember.findUnique({
           where: {
             organizationId_userId: {
               organizationId: invite.organizationId,
               userId: user.id,
             },
           },
-          update: { role: invite.role },
-          create: {
-            organizationId: invite.organizationId,
-            userId: user.id,
-            role: invite.role,
-          },
         });
+        // Never downgrade an existing OWNER when accepting an invite
+        if (!existingMember) {
+          await prisma.organizationMember.create({
+            data: {
+              organizationId: invite.organizationId,
+              userId: user.id,
+              role: invite.role,
+            },
+          });
+        } else if (existingMember.role !== "OWNER") {
+          await prisma.organizationMember.update({
+            where: { id: existingMember.id },
+            data: { role: invite.role },
+          });
+        }
       }
 
       return NextResponse.json({ orgInvite: updated });
@@ -161,9 +181,15 @@ export async function POST(req: NextRequest) {
     if (invite.email.toLowerCase() !== user.email.toLowerCase() && invite.acceptedById !== user.id) {
       return NextResponse.json(
         {
-          error: `This invite was sent to ${invite.email}. Please sign in with that email to respond.`,
+          error: "This invitation was sent to a different email address.",
         },
         { status: 403 }
+      );
+    }
+    if (invite.status !== "PENDING") {
+      return NextResponse.json(
+        { error: `This invitation has already been ${invite.status.toLowerCase()}.` },
+        { status: 409 }
       );
     }
 

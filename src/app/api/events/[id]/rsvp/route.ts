@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canCheckIn, getEventWithAccess, recordAnalyticsEvent } from "@/lib/permissions";
 import { getPayunitCallbackOrigin, initializePayunitGateway } from "@/lib/payunit";
+import { getCanonicalOrigin, getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 const rsvpSchema = z.object({
   guestName: z.string().trim().min(2, "Your name is required").max(100),
@@ -56,6 +58,15 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkRateLimit(`rsvp:ip:${ip}`, {
+      limit: 25,
+      windowMs: 10 * 60 * 1000,
+    });
+    if (!rate.allowed) {
+      return rateLimitResponse(rate, "Too many registration attempts. Please try again shortly.");
+    }
+
     const { id } = await context.params;
     const body = await req.json();
     const parsed = rsvpSchema.safeParse(body);
@@ -87,8 +98,15 @@ export async function POST(
       if (!event) {
         return { kind: "NOT_FOUND" as const };
       }
+
+      // Lock event row so concurrent RSVPs cannot oversell capacity
+      await tx.$executeRaw`SELECT id FROM "EventFlyer" WHERE id = ${event.id} FOR UPDATE`;
+
       if (event.status === "CANCELLED") {
         return { kind: "CANCELLED" as const };
+      }
+      if (event.status === "DRAFT") {
+        return { kind: "CLOSED" as const };
       }
       const eventCutoff = event.endDate ?? event.startDate;
       if (event.status === "COMPLETED" || eventCutoff < new Date()) {
@@ -102,17 +120,6 @@ export async function POST(
       if (isPaidEvent && !paymentConfirmed && !payerPhone) {
         return { kind: "PAYMENT_REQUIRED" as const };
       }
-      const computedAmountPaid = 0;
-      const computedPaymentRef = isPaidEvent
-        ? `EVT_${Date.now()}_${crypto.randomBytes(4).toString("hex").toUpperCase()}`
-        : null;
-
-      const activeCount = await tx.rsvp.count({
-        where: {
-          eventId: event.id,
-          status: { in: [RsvpStatus.CONFIRMED, RsvpStatus.APPROVED] },
-        },
-      });
 
       const existing = await tx.rsvp.findUnique({
         where: {
@@ -123,13 +130,39 @@ export async function POST(
         },
       });
 
+      // SECURITY: Prevent overwriting or leaking ticketToken of an already registered / paid attendee
+      if (existing) {
+        const isUnpaidPendingCheckout =
+          isPaidEvent && existing.status === RsvpStatus.PENDING && existing.amountPaid === 0;
+        const isSameAuthenticatedOwner =
+          Boolean(sessionUser) &&
+          (existing.userId === sessionUser!.id ||
+            sessionUser!.email.toLowerCase() === guestEmail);
+
+        if (!isUnpaidPendingCheckout && !isSameAuthenticatedOwner) {
+          return { kind: "ALREADY_REGISTERED" as const };
+        }
+        if (existing.amountPaid > 0) {
+          return { kind: "ALREADY_REGISTERED" as const };
+        }
+      }
+
+      const activeTicketSum = await tx.rsvp.aggregate({
+        where: {
+          eventId: event.id,
+          status: { in: [RsvpStatus.CONFIRMED, RsvpStatus.APPROVED] },
+        },
+        _sum: { ticketCount: true },
+      });
+      const currentTickets = activeTicketSum._sum.ticketCount || 0;
+
       let targetStatus: RsvpStatus = isPaidEvent
         ? RsvpStatus.PENDING
         : event.approvalRequired
         ? RsvpStatus.PENDING
         : RsvpStatus.CONFIRMED;
 
-      if (!existing && event.capacity && activeCount >= event.capacity) {
+      if (!existing && event.capacity && currentTickets + ticketCount > event.capacity) {
         if (event.waitlistEnabled) {
           targetStatus = RsvpStatus.WAITLISTED;
         } else {
@@ -137,51 +170,52 @@ export async function POST(
         }
       }
 
+      const computedPaymentRef = isPaidEvent
+        ? `EVT_${Date.now()}_${crypto.randomBytes(6).toString("hex").toUpperCase()}`
+        : null;
+
       const refCode =
         existing?.referenceCode ||
-        `EF-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+        `EF-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
       const token =
         existing?.ticketToken ||
-        `TKT-${crypto.randomBytes(6).toString("hex").toUpperCase()}`;
+        `TKT-${crypto.randomBytes(8).toString("hex").toUpperCase()}`;
 
       const cleanRef = referralCode?.trim().toUpperCase() || null;
 
-      const rsvp = await tx.rsvp.upsert({
-        where: {
-          eventId_guestEmail: {
-            eventId: event.id,
-            guestEmail,
-          },
-        },
-        update: {
-          guestName,
-          guestPhone: guestPhone || null,
-          ticketCount,
-          amountPaid: computedAmountPaid,
-          paymentRef: computedPaymentRef ?? undefined,
-          notes: notes || null,
-          customAnswers: (customAnswers as Prisma.InputJsonValue) ?? undefined,
-          consentGiven,
-          userId: sessionUser?.id || undefined,
-        },
-        create: {
-          eventId: event.id,
-          userId: sessionUser?.id || null,
-          guestName,
-          guestEmail,
-          guestPhone: guestPhone || null,
-          ticketCount,
-          amountPaid: computedAmountPaid,
-          paymentRef: computedPaymentRef,
-          notes: notes || null,
-          customAnswers: (customAnswers as Prisma.InputJsonValue) ?? undefined,
-          consentGiven,
-          status: targetStatus,
-          referenceCode: refCode,
-          ticketToken: token,
-          referralCode: cleanRef,
-        },
-      });
+      const rsvp = existing
+        ? await tx.rsvp.update({
+            where: { id: existing.id },
+            data: {
+              guestName,
+              guestPhone: guestPhone || null,
+              ticketCount,
+              paymentRef: computedPaymentRef ?? existing.paymentRef,
+              notes: notes || null,
+              customAnswers: (customAnswers as Prisma.InputJsonValue) ?? undefined,
+              consentGiven,
+              userId: existing.userId ?? sessionUser?.id ?? null,
+            },
+          })
+        : await tx.rsvp.create({
+            data: {
+              eventId: event.id,
+              userId: sessionUser?.id || null,
+              guestName,
+              guestEmail,
+              guestPhone: guestPhone || null,
+              ticketCount,
+              amountPaid: 0,
+              paymentRef: computedPaymentRef,
+              notes: notes || null,
+              customAnswers: (customAnswers as Prisma.InputJsonValue) ?? undefined,
+              consentGiven,
+              status: targetStatus,
+              referenceCode: refCode,
+              ticketToken: token,
+              referralCode: cleanRef,
+            },
+          });
 
       if (!existing && cleanRef) {
         await tx.ambassador.updateMany({
@@ -222,6 +256,12 @@ export async function POST(
         { status: 402 }
       );
     }
+    if (result.kind === "ALREADY_REGISTERED") {
+      return NextResponse.json(
+        { error: "This email address is already registered for this event." },
+        { status: 409 }
+      );
+    }
     if (result.kind === "FULL") {
       return NextResponse.json(
         { error: "This event has reached full capacity" },
@@ -237,7 +277,7 @@ export async function POST(
 
     if (result.isPaidEvent && result.paymentRef) {
       const totalAmount = Math.round(result.event.ticketPrice * ticketCount);
-      const callbackOrigin = getPayunitCallbackOrigin(req.nextUrl.origin);
+      const callbackOrigin = getPayunitCallbackOrigin(getCanonicalOrigin(req));
       const returnUrl = `${callbackOrigin}/events/${result.event.slug}?tx=${encodeURIComponent(
         result.paymentRef
       )}`;

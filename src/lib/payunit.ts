@@ -220,20 +220,48 @@ export function mapPayunitStatus(rawStatus: string): PaymentStatus {
 export function verifyPayunitWebhookSignature(
   rawBody: string,
   signatureHeader: string | null
-): boolean {
+): { valid: boolean; reason?: string } {
   const cfg = getPayunitConfig();
-  // If webhook secret is placeholder or not set in sandbox, allow for testing unless header is provided
-  if (!cfg.webhookSecret || cfg.webhookSecret.includes("placeholder")) {
-    return true;
+  const hasRealSecret = Boolean(
+    cfg.webhookSecret && !cfg.webhookSecret.includes("placeholder")
+  );
+
+  if (hasRealSecret) {
+    if (!signatureHeader) {
+      return { valid: false, reason: "Missing webhook signature header" };
+    }
+    const expected = crypto
+      .createHmac("sha256", cfg.webhookSecret)
+      .update(rawBody)
+      .digest("hex");
+    const provided = signatureHeader.trim();
+    const expectedBuf = Buffer.from(expected, "utf8");
+    const providedBuf = Buffer.from(provided, "utf8");
+    if (expectedBuf.length !== providedBuf.length) {
+      return { valid: false, reason: "Invalid webhook signature length" };
+    }
+    try {
+      const ok = crypto.timingSafeEqual(expectedBuf, providedBuf);
+      return ok ? { valid: true } : { valid: false, reason: "Webhook signature mismatch" };
+    } catch {
+      return { valid: false, reason: "Signature comparison error" };
+    }
   }
-  if (!signatureHeader) return false;
-  const expected = crypto
-    .createHmac("sha256", cfg.webhookSecret)
-    .update(rawBody)
-    .digest("hex");
-  try {
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signatureHeader));
-  } catch {
-    return false;
+
+  // No real webhook secret configured:
+  // If PayUnit API is live-configured, we still verify status server-to-server in the webhook handler.
+  if (cfg.isConfigured) {
+    return { valid: true };
   }
+
+  // Simulated sandbox mode: NEVER allow unsigned forged webhooks in production!
+  if (process.env.NODE_ENV === "production") {
+    return {
+      valid: false,
+      reason: "PayUnit webhook secret not configured in production",
+    };
+  }
+
+  // Dev/test simulation only
+  return { valid: true };
 }

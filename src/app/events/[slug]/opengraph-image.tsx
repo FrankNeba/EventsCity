@@ -12,7 +12,11 @@ export default async function OpenGraphImage({
 }) {
   const { slug } = await params;
   const event = await prisma.eventFlyer.findFirst({
-    where: { OR: [{ slug }, { id: slug }] },
+    where: {
+      OR: [{ slug }, { id: slug }],
+      status: { not: "DRAFT" },
+      visibility: { not: "PRIVATE" },
+    },
     select: {
       title: true,
       tagline: true,

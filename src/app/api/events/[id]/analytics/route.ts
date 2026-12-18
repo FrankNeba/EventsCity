@@ -22,10 +22,15 @@ export async function GET(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const [rsvps, campaigns, ambassadors, auditLogs] = await Promise.all([
-      prisma.rsvp.findMany({
+    const [rsvpGroups, checkedInCount, campaigns, ambassadors, auditLogs] = await Promise.all([
+      prisma.rsvp.groupBy({
+        by: ["status"],
         where: { eventId: event.id },
-        select: { status: true, ticketCount: true, checkedInAt: true },
+        _count: { _all: true },
+        _sum: { ticketCount: true },
+      }),
+      prisma.rsvp.count({
+        where: { eventId: event.id, checkedInAt: { not: null } },
       }),
       prisma.campaign.findMany({
         where: { eventId: event.id },
@@ -54,15 +59,13 @@ export async function GET(
       CANCELLED: 0,
     };
 
-    let checkedInCount = 0;
+    let totalRegistrations = 0;
     let totalTickets = 0;
-    for (const r of rsvps) {
-      statusCounts[r.status] = (statusCounts[r.status] || 0) + 1;
-      if (r.status === "CONFIRMED" || r.status === "APPROVED") {
-        totalTickets += r.ticketCount;
-      }
-      if (r.checkedInAt) {
-        checkedInCount += 1;
+    for (const g of rsvpGroups) {
+      statusCounts[g.status] = g._count._all;
+      totalRegistrations += g._count._all;
+      if (g.status === "CONFIRMED" || g.status === "APPROVED") {
+        totalTickets += g._sum.ticketCount || 0;
       }
     }
 
@@ -79,7 +82,7 @@ export async function GET(
       analytics: {
         viewsCount: event.viewsCount,
         sharesCount: event.sharesCount,
-        totalRegistrations: rsvps.length,
+        totalRegistrations,
         totalTickets,
         checkedInCount,
         statusCounts,

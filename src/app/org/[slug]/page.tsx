@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { EventStatus, EventVisibility } from "@prisma/client";
 import { Calendar, Globe, History } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { safeExternalHref } from "@/lib/url-safe";
 import { EventCard } from "@/components/EventCard";
 
 export const dynamic = "force-dynamic";
@@ -104,13 +105,13 @@ export default async function OrganizationPortalPage({
             <span>{upcomingEvents.length} Upcoming Events</span>
             <span>•</span>
             <span>{pastEvents.length} Past Events</span>
-            {organization.websiteUrl && (
+            {organization.websiteUrl && safeExternalHref(organization.websiteUrl, "") && (
               <>
                 <span>•</span>
                 <a
-                  href={organization.websiteUrl}
+                  href={safeExternalHref(organization.websiteUrl)}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="underline hover:text-white"
                 >
                   {organization.websiteUrl}

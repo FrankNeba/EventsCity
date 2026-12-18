@@ -6,6 +6,7 @@ import {
   verifyPayunitStatus,
   verifyPayunitWebhookSignature,
 } from "@/lib/payunit";
+import { planEnablesFeatured, planEnablesSubdomain } from "@/lib/plans";
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,11 +16,21 @@ export async function POST(req: NextRequest) {
       req.headers.get("x-signature") ||
       null;
 
-    if (!verifyPayunitWebhookSignature(rawBody, signature)) {
-      return NextResponse.json({ error: "Invalid webhook signature" }, { status: 401 });
+    const sigCheck = verifyPayunitWebhookSignature(rawBody, signature);
+    if (!sigCheck.valid) {
+      return NextResponse.json(
+        { error: sigCheck.reason || "Invalid webhook signature" },
+        { status: 401 }
+      );
     }
 
-    const payload = JSON.parse(rawBody || "{}") as Record<string, unknown>;
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(rawBody || "{}") as Record<string, unknown>;
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
+
     const transactionId = String(
       payload.transaction_id ||
         (payload.data as Record<string, unknown> | undefined)?.transaction_id ||
@@ -54,6 +65,11 @@ export async function POST(req: NextRequest) {
     const serverCheck = await verifyPayunitStatus(transactionId);
     if (!serverCheck.simulated) {
       nextStatus = serverCheck.status;
+    } else if (process.env.NODE_ENV === "production") {
+      return NextResponse.json(
+        { error: "Cannot process simulated webhook in production" },
+        { status: 503 }
+      );
     }
 
     const paymentChannel =
@@ -61,54 +77,76 @@ export async function POST(req: NextRequest) {
       (payload.channel as string | undefined) ||
       tx.paymentChannel;
 
-    const updated = await prisma.paymentTransaction.update({
-      where: { id: tx.id },
-      data: {
-        status: nextStatus,
-        paymentChannel: paymentChannel || null,
-        rawWebhookPayload: payload as Prisma.InputJsonValue,
-        paidAt: nextStatus === PaymentStatus.SUCCESS ? new Date() : tx.paidAt,
-      },
-    });
+    // Atomic state transition & entitlement activation
+    const updated = await prisma.$transaction(async (db) => {
+      // Lock transaction row to prevent duplicate concurrent webhook processing
+      const current = await db.paymentTransaction.findUnique({
+        where: { id: tx.id },
+      });
+      if (!current || current.status === PaymentStatus.SUCCESS) {
+        return current;
+      }
 
-    // Finalize paid ticket RSVP or event flyer boost upon SUCCESS
-    if (nextStatus === PaymentStatus.SUCCESS) {
-      const meta = (tx.metadata as Record<string, unknown> | null) || {};
-      const rsvpId = typeof meta.rsvpId === "string" ? meta.rsvpId : null;
-      if (rsvpId) {
-        const approvalRequired = Boolean(meta.approvalRequired);
-        await prisma.rsvp
-          .update({
-            where: { id: rsvpId },
-            data: {
-              amountPaid: tx.amount,
-              status: approvalRequired ? RsvpStatus.PENDING : RsvpStatus.CONFIRMED,
-            },
-          })
-          .catch(() => {});
-      } else if (tx.eventId && tx.planCode && tx.planCode !== "EVENT_TICKET") {
-        const ev = await prisma.eventFlyer
-          .update({
-            where: { id: tx.eventId },
-            data: {
-              planCode: tx.planCode,
-              ...(tx.amount >= 5000 ? { isFeatured: true } : {}),
-            },
-            select: { organizationId: true },
-          })
-          .catch(() => null);
-        if (tx.amount >= 2000 && ev?.organizationId) {
-          await prisma.organization
+      const updatedTx = await db.paymentTransaction.update({
+        where: { id: current.id },
+        data: {
+          status: nextStatus,
+          paymentChannel: paymentChannel || null,
+          rawWebhookPayload: payload as Prisma.InputJsonValue,
+          paidAt: nextStatus === PaymentStatus.SUCCESS ? new Date() : current.paidAt,
+        },
+      });
+
+      if (nextStatus === PaymentStatus.SUCCESS) {
+        const meta = (current.metadata as Record<string, unknown> | null) || {};
+        const rsvpId = typeof meta.rsvpId === "string" ? meta.rsvpId : null;
+        if (rsvpId) {
+          const approvalRequired = Boolean(meta.approvalRequired);
+          await db.rsvp
             .update({
-              where: { id: ev.organizationId },
-              data: { subdomainActive: true },
+              where: { id: rsvpId },
+              data: {
+                amountPaid: current.amount,
+                status: approvalRequired ? RsvpStatus.PENDING : RsvpStatus.CONFIRMED,
+              },
             })
             .catch(() => {});
+        } else if (current.eventId && current.planCode && current.planCode !== "EVENT_TICKET") {
+          const ev = await db.eventFlyer
+            .update({
+              where: { id: current.eventId },
+              data: {
+                planCode: current.planCode,
+                ...(planEnablesFeatured(current.planCode) ? { isFeatured: true } : {}),
+              },
+              select: { organizationId: true },
+            })
+            .catch(() => null);
+          if (planEnablesSubdomain(current.planCode) && ev?.organizationId) {
+            await db.organization
+              .update({
+                where: { id: ev.organizationId },
+                data: { subdomainActive: true },
+              })
+              .catch(() => {});
+          }
         }
       }
-    }
 
-    return NextResponse.json({ ok: true, transaction: updated });
+      return updatedTx;
+    });
+
+    return NextResponse.json({
+      ok: true,
+      transaction: updated
+        ? {
+            id: updated.id,
+            transactionId: updated.transactionId,
+            status: updated.status,
+            paidAt: updated.paidAt,
+          }
+        : null,
+    });
   } catch (error) {
     console.error("POST /api/payments/webhook error:", error);
     return NextResponse.json({ error: "Webhook processing error" }, { status: 500 });

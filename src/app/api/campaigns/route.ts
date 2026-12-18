@@ -10,6 +10,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageCampaigns, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { optionalSafeCtaUrlSchema } from "@/lib/security";
 
 const createCampaignSchema = z.object({
   eventId: z.string().min(1),
@@ -23,7 +24,7 @@ const createCampaignSchema = z.object({
   instructions: z.string().trim().max(500).optional(),
   consentText: z.string().trim().max(400).optional(),
   ctaLabel: z.string().trim().max(60).optional().nullable(),
-  ctaUrl: z.string().trim().max(300).optional().nullable(),
+  ctaUrl: optionalSafeCtaUrlSchema,
   startDate: z.string().optional().nullable(),
   endDate: z.string().optional().nullable(),
   participationLimit: z.number().int().positive().optional().nullable(),
@@ -59,9 +60,38 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const eventId = searchParams.get("eventId");
 
+    let where: Prisma.CampaignWhereInput = {
+      status: CampaignStatus.ACTIVE,
+      visibility: EventVisibility.PUBLIC,
+      event: {
+        visibility: EventVisibility.PUBLIC,
+        status: { in: ["PUBLISHED", "ONGOING"] },
+      },
+    };
+
+    if (eventId) {
+      const user = await getSessionUser();
+      const { event, access } = await getEventWithAccess(eventId, user?.id, user?.role);
+      if (!event) {
+        return NextResponse.json({ campaigns: [] });
+      }
+      if (access) {
+        where = { eventId: event.id };
+      } else if (event.visibility === EventVisibility.PUBLIC && event.status !== "DRAFT") {
+        where = {
+          eventId: event.id,
+          status: CampaignStatus.ACTIVE,
+          visibility: EventVisibility.PUBLIC,
+        };
+      } else {
+        return NextResponse.json({ campaigns: [] });
+      }
+    }
+
     const campaigns = await prisma.campaign.findMany({
-      where: eventId ? { eventId } : { status: CampaignStatus.ACTIVE },
+      where,
       orderBy: { createdAt: "desc" },
+      take: 60,
       include: {
         _count: { select: { submissions: true } },
         event: {
