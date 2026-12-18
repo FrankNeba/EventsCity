@@ -97,7 +97,7 @@ async function main() {
       currency: "XAF",
       interval: PlanInterval.ONE_TIME,
       features: [
-        "1 Event Listing & Public Page",
+        "Up to 3 Active / Upcoming Events (Past Events Not Counted)",
         "Flyer Studio & Ready-Made Upload",
         "Unlimited Free Registrations & QR Pass",
         "Export Registered Users (CSV)",

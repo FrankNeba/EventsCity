@@ -781,9 +781,15 @@ export function EventDetailClient({
               </div>
             </div>
 
-            {!event.registrationOpen || event.status === "CANCELLED" ? (
+            {!event.registrationOpen ||
+            event.status === "CANCELLED" ||
+            event.status === "COMPLETED" ||
+            new Date(event.endDate || event.startDate).getTime() < Date.now() ? (
               <div className="rounded-2xl bg-slate-100 border border-slate-200 p-6 text-center text-sm font-bold text-slate-700">
-                Registration is currently closed for this event.
+                {event.status === "COMPLETED" ||
+                new Date(event.endDate || event.startDate).getTime() < Date.now()
+                  ? "This event has already passed. Registration is closed."
+                  : "Registration is currently closed for this event."}
               </div>
             ) : rsvpResult ? (
               <div className="rounded-2xl bg-sage-50 border-2 border-sage-300 p-6 space-y-4">

@@ -66,9 +66,11 @@ export function CreateEventClient() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [limitReached, setLimitReached] = useState(false);
 
   async function handleCreateEvent(status: "PUBLISHED" | "DRAFT") {
     setError("");
+    setLimitReached(false);
     if (title.trim().length < 3) {
       setError("Please enter an event title (at least 3 characters).");
       return;
@@ -138,6 +140,9 @@ export function CreateEventClient() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Failed to create event");
+        if (data.limitReached) {
+          setLimitReached(true);
+        }
         return;
       }
 
@@ -193,8 +198,24 @@ export function CreateEventClient() {
       </div>
 
       {error && (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-bold text-rose-700">
-          {error}
+        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-bold text-rose-700 space-y-2">
+          <div>{error}</div>
+          {limitReached && (
+            <div className="flex flex-wrap gap-2 pt-1">
+              <a
+                href="/pricing"
+                className="px-3.5 py-1.5 rounded-lg bg-sage-700 text-white text-xs font-black hover:bg-sage-800"
+              >
+                Pay 1,000+ XAF to Upgrade an Event
+              </a>
+              <a
+                href="/dashboard"
+                className="px-3.5 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-800 text-xs font-bold hover:bg-rose-100"
+              >
+                Delete an Active Event in My Studio
+              </a>
+            </div>
+          )}
         </div>
       )}
 

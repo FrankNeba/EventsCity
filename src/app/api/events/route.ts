@@ -151,6 +151,31 @@ export async function POST(req: NextRequest) {
 
     const data = parsed.data;
 
+    if (sessionUser.role !== "ADMIN") {
+      const now = new Date();
+      const activeFreeCount = await prisma.eventFlyer.count({
+        where: {
+          authorId: sessionUser.id,
+          planCode: "FREE_LAUNCH",
+          status: { notIn: [EventStatus.CANCELLED, EventStatus.COMPLETED] },
+          OR: [
+            { endDate: { gte: now } },
+            { AND: [{ endDate: null }, { startDate: { gte: now } }] },
+          ],
+        },
+      });
+      if (activeFreeCount >= 3) {
+        return NextResponse.json(
+          {
+            error:
+              "Free plan limit reached (3 active or upcoming events). Pay at least 1,000 XAF to upgrade an event or delete one active event in My Studio.",
+            limitReached: true,
+          },
+          { status: 402 }
+        );
+      }
+    }
+
     const start = new Date(data.startDate);
     if (Number.isNaN(start.getTime())) {
       return NextResponse.json({ error: "Invalid start date" }, { status: 400 });

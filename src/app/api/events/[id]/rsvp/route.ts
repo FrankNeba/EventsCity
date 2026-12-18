@@ -90,6 +90,10 @@ export async function POST(
       if (event.status === "CANCELLED") {
         return { kind: "CANCELLED" as const };
       }
+      const eventCutoff = event.endDate ?? event.startDate;
+      if (event.status === "COMPLETED" || eventCutoff < new Date()) {
+        return { kind: "ENDED" as const };
+      }
       if (!event.registrationOpen) {
         return { kind: "CLOSED" as const };
       }
@@ -202,6 +206,12 @@ export async function POST(
     }
     if (result.kind === "CANCELLED") {
       return NextResponse.json({ error: "This event has been cancelled" }, { status: 409 });
+    }
+    if (result.kind === "ENDED") {
+      return NextResponse.json(
+        { error: "This event has already passed and registration is closed" },
+        { status: 409 }
+      );
     }
     if (result.kind === "CLOSED") {
       return NextResponse.json({ error: "Registration is currently closed" }, { status: 409 });

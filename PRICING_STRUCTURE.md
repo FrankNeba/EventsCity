@@ -19,7 +19,7 @@ All EventsCity plans are billed **per event** (one-time per event), so organizer
 ## 2. Detailed Plan Benefits
 
 ### 1. Free Event (`FREE_LAUNCH`) — **0 XAF / event**
-- 1 Event Listing & Public Event Page
+- **Up to 3 Active / Upcoming Events** (past events are not counted; upgrade an event from 1,000 XAF or delete an active event to create more)
 - Flyer Studio & Ready-Made Flyer Upload
 - Unlimited Free Registrations & Large-QR PDF Ticket Receipts
 - **Export Registered Users (CSV)**
