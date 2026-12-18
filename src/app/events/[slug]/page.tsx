@@ -25,7 +25,6 @@ export async function generateMetadata({
     where: {
       OR: [{ slug }, { id: slug }],
       status: { not: EventStatus.DRAFT },
-      visibility: { not: EventVisibility.PRIVATE },
     },
     select: {
       slug: true,
@@ -33,6 +32,7 @@ export async function generateMetadata({
       tagline: true,
       description: true,
       category: true,
+      visibility: true,
       coverImageUrl: true,
       startDate: true,
       city: true,
@@ -63,9 +63,12 @@ export async function generateMetadata({
       : `${origin}${event.coverImageUrl}`
     : `${origin}/events/${event.slug}/opengraph-image`;
 
+  const isPrivate = event.visibility !== EventVisibility.PUBLIC;
+
   return {
     title: event.title,
     description,
+    ...(isPrivate ? { robots: { index: false, follow: false } } : {}),
     openGraph: {
       title: `${event.title} — ${dateLabel}`,
       description,
@@ -130,7 +133,9 @@ export default async function EventDetailPage({
 
   const sessionUser = await getSessionUser();
 
-  if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
+  // DRAFT events remain strictly restricted to authorized organizers/staff/admins.
+  // PRIVATE events are hidden from all platform listings/feeds/search engines and accessible only via direct link.
+  if (event.status === "DRAFT") {
     const { access } = await getEventWithAccess(
       event.id,
       sessionUser?.id,

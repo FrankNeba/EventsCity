@@ -31,7 +31,7 @@ export function CreateEventClient() {
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<string>(EVENT_CATEGORIES[0]);
   const [format, setFormat] = useState<"PHYSICAL" | "VIRTUAL" | "HYBRID">("PHYSICAL");
-  const [visibility, setVisibility] = useState<"PUBLIC" | "UNLISTED" | "PRIVATE">("PUBLIC");
+  const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PUBLIC");
   const [startDate, setStartDate] = useState(defaultStartDatetime);
   const [timezone, setTimezone] = useState("Africa/Douala");
   const [venueName, setVenueName] = useState("");
@@ -597,6 +597,51 @@ export function CreateEventClient() {
               </div>
             </div>
 
+            {/* Event Visibility: Public vs Private */}
+            <div className="rounded-2xl bg-orange-50/50 border border-orange-200 p-4 space-y-2.5">
+              <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
+                Event Visibility
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => setVisibility("PUBLIC")}
+                  className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
+                    visibility === "PUBLIC"
+                      ? "bg-sage-700 text-white border-sage-800 shadow-sm"
+                      : "bg-white text-slate-800 border-orange-200 hover:bg-orange-50"
+                  }`}
+                >
+                  <div className="text-xs font-black">Public Event</div>
+                  <div
+                    className={`text-[11px] mt-0.5 ${
+                      visibility === "PUBLIC" ? "text-orange-100" : "text-slate-500"
+                    }`}
+                  >
+                    Listed on EventsCity discovery feeds, organization pages &amp; search.
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVisibility("PRIVATE")}
+                  className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
+                    visibility === "PRIVATE"
+                      ? "bg-slate-900 text-white border-slate-950 shadow-sm"
+                      : "bg-white text-slate-800 border-orange-200 hover:bg-orange-50"
+                  }`}
+                >
+                  <div className="text-xs font-black">Private Event (Link Only)</div>
+                  <div
+                    className={`text-[11px] mt-0.5 ${
+                      visibility === "PRIVATE" ? "text-orange-200" : "text-slate-500"
+                    }`}
+                  >
+                    Hidden from all platform listings; accessible only via the direct event link.
+                  </div>
+                </button>
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={() => setShowMoreOptions(!showMoreOptions)}
@@ -604,7 +649,7 @@ export function CreateEventClient() {
             >
               {showMoreOptions
                 ? "Hide Optional Settings"
-                : "+ More Optional Settings (Capacity, Approval, Tags, Visibility)"}
+                : "+ More Optional Settings (Capacity, Approval, Tags, Country)"}
             </button>
 
             {showMoreOptions && (
@@ -623,17 +668,6 @@ export function CreateEventClient() {
                   placeholder="Tags (AI, Tech)"
                   className="px-3 py-2 rounded-xl border border-orange-200 text-xs"
                 />
-                <select
-                  value={visibility}
-                  onChange={(e) =>
-                    setVisibility(e.target.value as "PUBLIC" | "UNLISTED" | "PRIVATE")
-                  }
-                  className="px-3 py-2 rounded-xl border border-orange-200 text-xs"
-                >
-                  <option value="PUBLIC">Public</option>
-                  <option value="UNLISTED">Unlisted</option>
-                  <option value="PRIVATE">Private</option>
-                </select>
                 <input
                   type="text"
                   value={country}

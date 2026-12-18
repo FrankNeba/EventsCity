@@ -2589,14 +2589,16 @@ export function EventWorkspaceClient({
                   Visibility
                 </label>
                 <select
-                  value={evVisibility}
+                  value={evVisibility === "UNLISTED" ? "PRIVATE" : evVisibility}
                   onChange={(e) => setEvVisibility(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
                 >
-                  <option value="PUBLIC">Public</option>
-                  <option value="UNLISTED">Unlisted</option>
-                  <option value="PRIVATE">Private</option>
+                  <option value="PUBLIC">Public (Listed on platform)</option>
+                  <option value="PRIVATE">Private (Link only — not listed on platform)</option>
                 </select>
+                <p className="text-[11px] text-slate-500">
+                  Private events are hidden from discovery feeds &amp; org pages and can only be opened via the event link.
+                </p>
               </div>
             </div>
             <div className="space-y-1.5">

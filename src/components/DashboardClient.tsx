@@ -22,6 +22,7 @@ export interface DashboardEventItem extends FlyerRenderData {
   slug: string;
   format: string;
   status: string;
+  visibility?: string;
   planCode?: string;
   isFeatured: boolean;
   startDate: string;
@@ -482,6 +483,17 @@ export function DashboardClient({
                     </span>
                     <span className="rounded-full bg-orange-100 text-sage-900 px-2.5 py-0.5 text-[11px] font-bold uppercase">
                       {ev.format}
+                    </span>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                        ev.visibility === "PRIVATE" || ev.visibility === "UNLISTED"
+                          ? "bg-slate-900 text-orange-200"
+                          : "bg-emerald-100 text-emerald-900"
+                      }`}
+                    >
+                      {ev.visibility === "PRIVATE" || ev.visibility === "UNLISTED"
+                        ? "Private • Link Only"
+                        : "Public"}
                     </span>
                     <span className="rounded-full bg-orange-200 text-sage-950 px-2.5 py-0.5 text-[11px] font-bold">
                       {ev.planCode || "FREE_LAUNCH"}

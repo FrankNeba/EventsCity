@@ -70,7 +70,7 @@ export async function GET(
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
 
-    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
+    if (event.status === "DRAFT") {
       const user = await getSessionUser();
       const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
       if (!access) {
@@ -106,14 +106,6 @@ export async function POST(
     const { event, access } = await getEventWithAccess(id, user.id, user.role);
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
-    }
-
-    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
-      const user = await getSessionUser();
-      const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
-      if (!access) {
-        return NextResponse.json({ error: "Event not found" }, { status: 404 });
-      }
     }
     if (!canManageEvent(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
@@ -225,14 +217,6 @@ export async function DELETE(
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
-
-    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
-      const user = await getSessionUser();
-      const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
-      if (!access) {
-        return NextResponse.json({ error: "Event not found" }, { status: 404 });
-      }
-    }
     if (!canManageEvent(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
@@ -327,14 +311,6 @@ export async function PATCH(
     const { event, access } = await getEventWithAccess(id, user.id, user.role);
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
-    }
-
-    if (event.status === "DRAFT" || event.visibility === "PRIVATE") {
-      const user = await getSessionUser();
-      const { access } = await getEventWithAccess(event.id, user?.id, user?.role);
-      if (!access) {
-        return NextResponse.json({ error: "Event not found" }, { status: 404 });
-      }
     }
     if (!canManageEvent(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });

@@ -15,7 +15,6 @@ export default async function OpenGraphImage({
     where: {
       OR: [{ slug }, { id: slug }],
       status: { not: "DRAFT" },
-      visibility: { not: "PRIVATE" },
     },
     select: {
       title: true,

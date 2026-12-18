@@ -71,7 +71,7 @@ export async function GET(
       return NextResponse.json({ error: "Event flyer not found" }, { status: 404 });
     }
 
-    if (event.status === EventStatus.DRAFT || event.visibility === EventVisibility.PRIVATE) {
+    if (event.status === EventStatus.DRAFT) {
       const sessionUser = await getSessionUser();
       const { access } = await getEventWithAccess(
         event.id,

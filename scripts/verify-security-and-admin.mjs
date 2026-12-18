@@ -165,11 +165,45 @@ async function run() {
     const privEventData = await privEventRes.json();
     assert(privEventRes.status === 201 && privEventData.event?.id, "Private event creation failed");
     const testEventId = privEventData.event.id;
+    const testEventSlug = privEventData.event.slug;
     createdEventIds.push(testEventId);
 
-    const anonGetPriv = await fetch(`${BASE}/api/events/${testEventId}`);
-    assert(anonGetPriv.status === 404, `Expected 404 for unauth PRIVATE event GET, got ${anonGetPriv.status}`);
-    console.log("✓ 5. XSS javascript: URL rejection & PRIVATE event isolation verified");
+    // Private events MUST NOT appear in public listings, and MUST be accessible via direct link with noindex
+    const publicListRes = await fetch(`${BASE}/api/events?q=${encodeURIComponent(suffix)}`);
+    const publicListData = await publicListRes.json();
+    assert(
+      Array.isArray(publicListData.events) &&
+        !publicListData.events.some((e) => e.id === testEventId),
+      "PRIVATE event leaked into public /api/events listing!"
+    );
+
+    const directPrivApi = await fetch(`${BASE}/api/events/${testEventId}`);
+    assert(directPrivApi.status === 200, `Expected 200 for direct link to PRIVATE event, got ${directPrivApi.status}`);
+    const directPrivPage = await fetch(`${BASE}/events/${testEventSlug}`);
+    assert(directPrivPage.status === 200, `Expected 200 for direct page /events/${testEventSlug}`);
+    const directPrivHtml = await directPrivPage.text();
+    assert(directPrivHtml.includes("noindex"), "PRIVATE event page missing noindex robots directive");
+
+    // DRAFT events MUST remain blocked (404) for unauthenticated callers
+    const draftEventRes = await fetch(`${BASE}/api/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: userSession.cookie },
+      body: JSON.stringify({
+        title: `QA Draft Event ${suffix}`,
+        description: "Draft event to verify unauthenticated draft isolation.",
+        category: "Tech & AI",
+        status: "DRAFT",
+        startDate: new Date(Date.now() + 86400000 * 6).toISOString(),
+        organizerName: "QA Organizer",
+        createIWillBeThereCampaign: false,
+      }),
+    });
+    const draftEventData = await draftEventRes.json();
+    assert(draftEventRes.status === 201 && draftEventData.event?.id, "Draft event creation failed");
+    createdEventIds.push(draftEventData.event.id);
+    const anonGetDraft = await fetch(`${BASE}/api/events/${draftEventData.event.id}`);
+    assert(anonGetDraft.status === 404, `Expected 404 for unauth DRAFT event GET, got ${anonGetDraft.status}`);
+    console.log("✓ 5. XSS URL rejection, PRIVATE link-only isolation (unlisted + direct link + noindex) & DRAFT protection verified");
 
     // 6. Payment price manipulation blocked
     const hackPlanRes = await fetch(`${BASE}/api/payments/initialize`, {
