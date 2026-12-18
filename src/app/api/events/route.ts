@@ -154,29 +154,24 @@ export async function POST(req: NextRequest) {
     }
 
     const data = parsed.data;
+    const now = new Date();
+    let otherActiveFreeCount = 0;
+    let requiresPlanPayment = false;
 
     if (sessionUser.role !== "ADMIN") {
-      const now = new Date();
-      const activeFreeCount = await prisma.eventFlyer.count({
+      otherActiveFreeCount = await prisma.eventFlyer.count({
         where: {
           authorId: sessionUser.id,
           planCode: "FREE_LAUNCH",
-          status: { notIn: [EventStatus.CANCELLED, EventStatus.COMPLETED] },
+          status: { notIn: [EventStatus.CANCELLED, EventStatus.COMPLETED, EventStatus.ARCHIVED] },
           OR: [
             { endDate: { gte: now } },
             { AND: [{ endDate: null }, { startDate: { gte: now } }] },
           ],
         },
       });
-      if (activeFreeCount >= 3) {
-        return NextResponse.json(
-          {
-            error:
-              "Free plan limit reached (3 active or upcoming events). Pay at least 1,000 XAF to upgrade an event or delete one active event in My Studio.",
-            limitReached: true,
-          },
-          { status: 402 }
-        );
+      if (otherActiveFreeCount >= 3) {
+        requiresPlanPayment = true;
       }
     }
 
@@ -254,7 +249,11 @@ export async function POST(req: NextRequest) {
         websiteUrl: data.websiteUrl || null,
         tags: data.tags,
         planCode: sessionUser.role === "ADMIN" ? "FEATURED_BOOST" : "FREE_LAUNCH",
-        status: data.status === "DRAFT" ? EventStatus.DRAFT : EventStatus.PUBLISHED,
+        // If the user already has 3 active free events, keep the new event as DRAFT until a paid plan is activated
+        status:
+          requiresPlanPayment || data.status === "DRAFT"
+            ? EventStatus.DRAFT
+            : EventStatus.PUBLISHED,
         authorId: sessionUser?.id || null,
         organizationId: validOrgId,
       },
@@ -298,7 +297,15 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({ event }, { status: 201 });
+    return NextResponse.json(
+      {
+        event,
+        canContinueFree: sessionUser.role === "ADMIN" || !requiresPlanPayment,
+        requiresPlanPayment,
+        activeFreeEventsCount: otherActiveFreeCount,
+      },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("POST /api/events error:", error);
     return NextResponse.json({ error: "Failed to create event flyer" }, { status: 500 });

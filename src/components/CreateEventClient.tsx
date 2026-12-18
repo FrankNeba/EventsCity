@@ -30,6 +30,7 @@ export function CreateEventClient() {
   const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<string>(EVENT_CATEGORIES[0]);
+  const [customCategory, setCustomCategory] = useState<string>("");
   const [format, setFormat] = useState<"PHYSICAL" | "VIRTUAL" | "HYBRID">("PHYSICAL");
   const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PUBLIC");
   const [startDate, setStartDate] = useState(defaultStartDatetime);
@@ -87,6 +88,12 @@ export function CreateEventClient() {
       setError("Please enter an organizer name.");
       return;
     }
+    const resolvedCategory =
+      category === "__CUSTOM__" ? customCategory.trim() : category;
+    if (resolvedCategory.length < 2 || resolvedCategory.length > 60) {
+      setError("Please enter a custom event category (2 to 60 characters).");
+      return;
+    }
     if (capacityMode === "limited" && (!capacity || Number(capacity) < 1)) {
       setError("Please enter a valid maximum number of attendees.");
       return;
@@ -111,7 +118,7 @@ export function CreateEventClient() {
           title,
           tagline: tagline || null,
           description,
-          category,
+          category: resolvedCategory,
           format,
           visibility,
           theme: "ocean-pulse",
@@ -150,11 +157,12 @@ export function CreateEventClient() {
         return;
       }
 
-      // Check if user is logged in; if so, take them straight to their Event Studio Flyer tab
+      // After creating the event, take logged-in organizers to the plan/pay step
+      // (with a "Continue Free" option unless they already have 3 active free events)
       const meRes = await fetch("/api/auth/me");
       const meData = await meRes.json().catch(() => ({}));
       if (meData?.user) {
-        router.push(`/dashboard/events/${data.event.id}?tab=flyer`);
+        router.push(`/pricing?eventId=${encodeURIComponent(data.event.id)}&created=1`);
       } else {
         router.push(`/events/${data.event.slug}`);
       }
@@ -196,7 +204,7 @@ export function CreateEventClient() {
             ) : (
               <ArrowRight className="w-4 h-4" />
             )}
-            Create Event (Draft) &amp; Open Studio
+            Create Event &amp; Choose Plan
           </button>
         </div>
       </div>
@@ -292,7 +300,20 @@ export function CreateEventClient() {
                     {c}
                   </option>
                 ))}
+                <option value="__CUSTOM__">Custom (Enter your own)</option>
               </select>
+              {category === "__CUSTOM__" && (
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={customCategory}
+                  onChange={(e) => setCustomCategory(e.target.value)}
+                  placeholder="Enter custom category for this event (e.g. Wedding, Hackathon)"
+                  className="mt-2 w-full px-3.5 py-2.5 rounded-xl border border-sage-400 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-sage-600"
+                />
+              )}
             </div>
 
             <div className="sm:col-span-2 space-y-1.5">
@@ -716,10 +737,10 @@ export function CreateEventClient() {
               ) : (
                 <MapPin className="w-4 h-4" />
               )}
-              Save Event as Draft &amp; Open Studio
+              Create Event &amp; Choose Plan
             </button>
             <p className="text-[11px] text-slate-500 text-center">
-              Your event stays private as a Draft until you click Publish inside your Event Studio.
+              Next: choose a paid plan or continue free (up to 3 active free events) to enter your Event Studio.
             </p>
           </div>
         </div>

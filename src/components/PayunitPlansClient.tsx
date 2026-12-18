@@ -33,6 +33,9 @@ export function PayunitPlansClient({
   isAdmin = false,
   userEvents = [],
   initialEventId,
+  justCreated = false,
+  canContinueFree = true,
+  activeFreeEventsCount = 0,
 }: {
   plans: PlanItem[];
   paymentsEnabled: boolean;
@@ -40,8 +43,17 @@ export function PayunitPlansClient({
   payunitMode: string;
   isAuthenticated: boolean;
   isAdmin?: boolean;
-  userEvents?: Array<{ id: string; title: string; slug: string; planCode: string }>;
+  userEvents?: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    planCode: string;
+    status?: string;
+  }>;
   initialEventId?: string;
+  justCreated?: boolean;
+  canContinueFree?: boolean;
+  activeFreeEventsCount?: number;
 }) {
   const router = useRouter();
   const [selectedEventId, setSelectedEventId] = useState<string>(
@@ -214,6 +226,38 @@ export function PayunitPlansClient({
         </div>
       )}
 
+      {isAuthenticated && justCreated && selectedEventId && (
+        <div
+          className={`rounded-2xl p-5 sm:p-6 border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm ${
+            canContinueFree
+              ? "bg-emerald-50 border-emerald-300"
+              : "bg-amber-50 border-amber-300"
+          }`}
+        >
+          <div className="space-y-1">
+            <div className="text-sm sm:text-base font-black text-slate-900">
+              {canContinueFree
+                ? "Your event has been created! Choose a plan below or continue free."
+                : "Event saved as Draft — 3 Active Free Events Limit Reached"}
+            </div>
+            <p className="text-xs sm:text-sm text-slate-700">
+              {canContinueFree
+                ? `You can upgrade this event now to unlock speakers, custom forms, subdomains, and paid ticketing — or continue on the Free plan (${activeFreeEventsCount}/3 other active free events used).`
+                : `You already have ${activeFreeEventsCount} active events on the Free plan. Choose and pay for a plan below (starting at 1,000 XAF) to activate and publish this event.`}
+            </p>
+          </div>
+          {canContinueFree && (
+            <Link
+              href={`/dashboard/events/${selectedEventId}?tab=flyer`}
+              className="shrink-0 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs sm:text-sm font-black shadow-sm transition-colors"
+            >
+              Continue Free to Event Studio
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          )}
+        </div>
+      )}
+
       {!isAuthenticated ? (
         <div className="rounded-2xl bg-white border-2 border-orange-300 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="text-sm text-slate-700 font-semibold">
@@ -322,14 +366,48 @@ export function PayunitPlansClient({
               </div>
 
               <div className="pt-6">
-                {isFreePlan || isAdmin ? (
-                  <Link
-                    href="/create"
-                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white font-black text-sm shadow-sm transition-colors"
+                {isFreePlan ? (
+                  isAuthenticated && selectedEventId ? (
+                    canContinueFree ? (
+                      <Link
+                        href={`/dashboard/events/${selectedEventId}?tab=flyer`}
+                        className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white font-black text-sm shadow-sm transition-colors"
+                      >
+                        Continue Free
+                        <ArrowRight className="w-4 h-4" />
+                      </Link>
+                    ) : (
+                      <div className="w-full text-center px-4 py-3 rounded-xl bg-amber-100 border border-amber-300 text-amber-950 font-bold text-xs">
+                        Free limit reached (3 active events) — select a paid plan
+                      </div>
+                    )
+                  ) : (
+                    <Link
+                      href="/create"
+                      className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white font-black text-sm shadow-sm transition-colors"
+                    >
+                      Start Creating Free
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  )
+                ) : isAdmin ? (
+                  <button
+                    onClick={() => handleTestCheckout(plan.code)}
+                    disabled={loadingCode === plan.code}
+                    className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white font-black text-sm shadow-sm transition-colors cursor-pointer disabled:opacity-60"
                   >
-                    {isAdmin ? "Paid — Create Event" : "Start Creating Free"}
-                    <ArrowRight className="w-4 h-4" />
-                  </Link>
+                    {loadingCode === plan.code ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Activating...
+                      </>
+                    ) : (
+                      <>
+                        Paid (Admin) — Activate Plan
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
                 ) : (
                   <button
                     onClick={() => handleTestCheckout(plan.code)}

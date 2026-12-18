@@ -119,6 +119,46 @@ export async function PATCH(
     }
 
     const data = parsed.data;
+
+    // Prevent publishing a 4th active free event without upgrading to a paid plan
+    if (
+      sessionUser.role !== "ADMIN" &&
+      existing.planCode === "FREE_LAUNCH" &&
+      (data.status === EventStatus.PUBLISHED || data.status === EventStatus.ONGOING) &&
+      existing.status === EventStatus.DRAFT
+    ) {
+      const now = new Date();
+      const otherActiveFreeCount = await prisma.eventFlyer.count({
+        where: {
+          authorId: existing.authorId || sessionUser.id,
+          id: { not: existing.id },
+          planCode: "FREE_LAUNCH",
+          status: {
+            notIn: [
+              EventStatus.CANCELLED,
+              EventStatus.COMPLETED,
+              EventStatus.ARCHIVED,
+              EventStatus.DRAFT,
+            ],
+          },
+          OR: [
+            { endDate: { gte: now } },
+            { AND: [{ endDate: null }, { startDate: { gte: now } }] },
+          ],
+        },
+      });
+      if (otherActiveFreeCount >= 3) {
+        return NextResponse.json(
+          {
+            error:
+              "You already have 3 active events on the Free plan. Please pay for an event plan (starting at 1,000 XAF) to publish this event.",
+            limitReached: true,
+          },
+          { status: 402 }
+        );
+      }
+    }
+
     const updated = await prisma.eventFlyer.update({
       where: { id: existing.id },
       data: {

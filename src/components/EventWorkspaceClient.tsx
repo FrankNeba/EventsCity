@@ -390,7 +390,9 @@ export function EventWorkspaceClient({
   const [evTitle, setEvTitle] = useState(event.title);
   const [evTagline, setEvTagline] = useState(event.tagline || "");
   const [evDesc, setEvDesc] = useState(event.description || "");
-  const [evCategory, setEvCategory] = useState(event.category);
+  const isBuiltInCategory = (EVENT_CATEGORIES as readonly string[]).includes(event.category);
+  const [evCategory, setEvCategory] = useState(isBuiltInCategory ? event.category : "__CUSTOM__");
+  const [evCustomCategory, setEvCustomCategory] = useState(isBuiltInCategory ? "" : event.category);
   const [evFormat, setEvFormat] = useState(event.format || "PHYSICAL");
   const [evVisibility, setEvVisibility] = useState(event.visibility || "PUBLIC");
   const [evStartDate, setEvStartDate] = useState(() => toLocalDt(event.startDate));
@@ -657,6 +659,13 @@ export function EventWorkspaceClient({
     e.preventDefault();
     setSavingDetails(true);
     setDetailsMsg("");
+    const resolvedCategory =
+      evCategory === "__CUSTOM__" ? evCustomCategory.trim() : evCategory;
+    if (resolvedCategory.length < 2 || resolvedCategory.length > 60) {
+      setDetailsMsg("Custom category must be between 2 and 60 characters.");
+      setSavingDetails(false);
+      return;
+    }
     try {
       const res = await fetch(`/api/events/${event.id}`, {
         method: "PATCH",
@@ -665,7 +674,7 @@ export function EventWorkspaceClient({
           title: evTitle,
           tagline: evTagline || null,
           description: evDesc,
-          category: evCategory,
+          category: resolvedCategory,
           format: evFormat,
           visibility: evVisibility,
           status: eventStatus,
@@ -2567,7 +2576,20 @@ export function EventWorkspaceClient({
                     {c}
                   </option>
                 ))}
+                <option value="__CUSTOM__">Custom (Enter your own)</option>
               </select>
+              {evCategory === "__CUSTOM__" && (
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  maxLength={60}
+                  value={evCustomCategory}
+                  onChange={(e) => setEvCustomCategory(e.target.value)}
+                  placeholder="Enter custom category for this event"
+                  className="mt-2 w-full px-3.5 py-2.5 rounded-xl border border-sage-400 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-sage-600"
+                />
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">

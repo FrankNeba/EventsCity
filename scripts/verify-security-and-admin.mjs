@@ -382,7 +382,75 @@ async function run() {
     assert(cancelRes.ok && cancelData.event?.planCode === "FREE_LAUNCH" && cancelData.event?.isFeatured === false, `Admin plan cancel failed: ${JSON.stringify(cancelData)}`);
     console.log("✓ 10. Admin Organizations inspection & Event Plan Upgrade -> Downgrade -> Cancel lifecycle verified");
 
-    console.log("\nALL 10 SECURITY, PERFORMANCE, WEB ANALYTICS & ADMIN SUITE CHECKS PASSED!\n");
+    // 11. Custom event category & Continue Free vs 3-active-events limit
+    const customCatRes = await fetch(`${BASE}/api/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: userSession.cookie },
+      body: JSON.stringify({
+        title: `QA Custom Cat Event 3 ${suffix}`,
+        description: "Testing custom category stored only on this event and free limit logic.",
+        category: "Royal Gala & Awards",
+        startDate: new Date(Date.now() + 86400000 * 7).toISOString(),
+        organizerName: "QA Organizer",
+        status: "PUBLISHED",
+        createIWillBeThereCampaign: false,
+      }),
+    });
+    const customCatData = await customCatRes.json();
+    assert(
+      customCatRes.status === 201 &&
+        customCatData.event?.category === "Royal Gala & Awards" &&
+        customCatData.canContinueFree === true,
+      `Custom category / 3rd event failed: ${JSON.stringify(customCatData)}`
+    );
+    createdEventIds.push(customCatData.event.id);
+
+    // Pricing page for 3rd event (2 other active free events) MUST show Continue Free
+    const pricingOkRes = await fetch(
+      `${BASE}/pricing?eventId=${encodeURIComponent(customCatData.event.id)}&created=1`,
+      { headers: { Cookie: userSession.cookie } }
+    );
+    const pricingOkHtml = await pricingOkRes.text();
+    assert(pricingOkRes.ok && pricingOkHtml.includes("Continue Free"), "Expected Continue Free option when < 3 other active events");
+
+    // 4th event when user already has 3 active free events MUST NOT allow Continue Free
+    const fourthRes = await fetch(`${BASE}/api/events`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: userSession.cookie },
+      body: JSON.stringify({
+        title: `QA Fourth Active Event ${suffix}`,
+        description: "Testing that 4th active event disables Continue Free and requires a paid plan.",
+        category: "Startup Demo Day",
+        startDate: new Date(Date.now() + 86400000 * 8).toISOString(),
+        organizerName: "QA Organizer",
+        status: "PUBLISHED",
+        createIWillBeThereCampaign: false,
+      }),
+    });
+    const fourthData = await fourthRes.json();
+    assert(
+      fourthRes.status === 201 &&
+        fourthData.canContinueFree === false &&
+        fourthData.requiresPlanPayment === true &&
+        fourthData.event?.status === "DRAFT",
+      `4th event free-limit check failed: ${JSON.stringify(fourthData)}`
+    );
+    createdEventIds.push(fourthData.event.id);
+
+    const pricingBlockedRes = await fetch(
+      `${BASE}/pricing?eventId=${encodeURIComponent(fourthData.event.id)}&created=1`,
+      { headers: { Cookie: userSession.cookie } }
+    );
+    const pricingBlockedHtml = await pricingBlockedRes.text();
+    assert(
+      pricingBlockedRes.ok &&
+        !pricingBlockedHtml.includes("Continue Free to Event Studio") &&
+        pricingBlockedHtml.includes("Free limit reached (3 active events)"),
+      "Expected Continue Free to be disabled when user already has 3 active events"
+    );
+    console.log("✓ 11. Custom event category & post-create Continue Free (hidden at 3 active events) verified");
+
+    console.log("\nALL 11 SECURITY, PERFORMANCE, WEB ANALYTICS & ADMIN SUITE CHECKS PASSED!\n");
   } finally {
     // Clean up all QA test records
     await prisma.webVisit.deleteMany({ where: { path: createdVisitPath } }).catch(() => {});
