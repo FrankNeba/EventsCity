@@ -100,6 +100,7 @@ export async function POST(req: NextRequest) {
         description: parsed.data.description || null,
         brandColor: parsed.data.brandColor,
         websiteUrl: parsed.data.websiteUrl || null,
+        subdomainActive: user.role === "ADMIN",
         members: {
           create: {
             userId: user.id,

@@ -121,6 +121,7 @@ export default async function EventWorkspacePage({
         waitlistEnabled: baseEvent.waitlistEnabled,
       }}
       accessRole={access || "OWNER"}
+      isSystemAdmin={user.role === "ADMIN"}
       initialRsvps={rsvps.map((r) => ({
         ...r,
         checkedInAt: r.checkedInAt ? r.checkedInAt.toISOString() : null,

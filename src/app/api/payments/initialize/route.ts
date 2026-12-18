@@ -43,6 +43,50 @@ export async function POST(req: NextRequest) {
     // Generate unique idempotent transaction ID
     const transactionId = `EF_${Date.now()}_${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 
+    // Admin users always get paid status unlocked without payment
+    if (sessionUser?.role === "ADMIN") {
+      const tx = await prisma.paymentTransaction.create({
+        data: {
+          transactionId,
+          userId: sessionUser.id,
+          eventId: eventId || null,
+          planCode,
+          amount: resolvedAmount,
+          currency: resolvedCurrency,
+          provider: "ADMIN_BYPASS",
+          status: PaymentStatus.SUCCESS,
+          paidAt: new Date(),
+          metadata: { adminBypass: true },
+        },
+      });
+      if (eventId) {
+        const ev = await prisma.eventFlyer
+          .update({
+            where: { id: eventId },
+            data: {
+              planCode,
+              ...(resolvedAmount >= 5000 ? { isFeatured: true } : {}),
+            },
+            select: { organizationId: true },
+          })
+          .catch(() => null);
+        if (resolvedAmount >= 2000 && ev?.organizationId) {
+          await prisma.organization
+            .update({
+              where: { id: ev.organizationId },
+              data: { subdomainActive: true },
+            })
+            .catch(() => {});
+        }
+      }
+      return NextResponse.json({
+        transaction: tx,
+        paymentsEnabled: false,
+        adminBypass: true,
+        message: "Admin account — plan unlocked and marked as Paid.",
+      });
+    }
+
     // If free launch mode is active & user requests a free/unlocked action
     if (!payunitCfg.paymentsEnabled && resolvedAmount === 0) {
       const tx = await prisma.paymentTransaction.create({

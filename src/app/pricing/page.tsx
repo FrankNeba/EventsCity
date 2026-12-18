@@ -21,6 +21,7 @@ export default async function PricingPage() {
       payunitConfigured={payunit.isConfigured}
       payunitMode={payunit.mode}
       isAuthenticated={Boolean(user)}
+      isAdmin={user?.role === "ADMIN"}
     />
   );
 }

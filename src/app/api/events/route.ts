@@ -211,6 +211,7 @@ export async function POST(req: NextRequest) {
         organizerPhone: data.organizerPhone || null,
         websiteUrl: data.websiteUrl || null,
         tags: data.tags,
+        planCode: sessionUser.role === "ADMIN" ? "FEATURED_BOOST" : "FREE_LAUNCH",
         status: data.status === "DRAFT" ? EventStatus.DRAFT : EventStatus.PUBLISHED,
         authorId: sessionUser?.id || null,
         organizationId: validOrgId,
@@ -221,6 +222,15 @@ export async function POST(req: NextRequest) {
         },
       },
     });
+
+    if (sessionUser.role === "ADMIN" && validOrgId) {
+      await prisma.organization
+        .update({
+          where: { id: validOrgId },
+          data: { subdomainActive: true },
+        })
+        .catch(() => {});
+    }
 
     await recordAuditLog({
       actorId: sessionUser?.id || null,

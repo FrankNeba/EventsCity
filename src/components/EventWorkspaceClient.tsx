@@ -143,6 +143,7 @@ export function EventWorkspaceClient({
   initialTab,
   event,
   accessRole,
+  isSystemAdmin = false,
   initialRsvps,
   initialSpeakers,
   initialSponsors,
@@ -193,6 +194,7 @@ export function EventWorkspaceClient({
     waitlistEnabled?: boolean;
   };
   accessRole: string;
+  isSystemAdmin?: boolean;
   initialRsvps: RsvpRow[];
   initialSpeakers: SpeakerRow[];
   initialSponsors: SponsorRow[];
@@ -747,7 +749,9 @@ export function EventWorkspaceClient({
         }),
       });
       const data = await res.json();
-      if (res.ok && data.checkoutUrl && !data.simulated) {
+      if (res.ok && data.adminBypass) {
+        router.refresh();
+      } else if (res.ok && data.checkoutUrl && !data.simulated) {
         window.location.href = data.checkoutUrl;
       } else if (!res.ok) {
         alert(data.error || "Could not initialize plan checkout");
@@ -921,7 +925,7 @@ export function EventWorkspaceClient({
               {eventStatus}
             </span>
             <span className="rounded-full bg-orange-200 text-sage-950 px-2.5 py-0.5 text-[11px] font-bold">
-              Plan: {event.planCode || "FREE_LAUNCH"}
+              Plan: {isSystemAdmin ? `${event.planCode || "FEATURED_BOOST"} (Paid • Admin)` : event.planCode || "FREE_LAUNCH"}
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900">

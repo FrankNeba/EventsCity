@@ -29,12 +29,14 @@ export function PayunitPlansClient({
   payunitConfigured,
   payunitMode,
   isAuthenticated,
+  isAdmin = false,
 }: {
   plans: PlanItem[];
   paymentsEnabled: boolean;
   payunitConfigured: boolean;
   payunitMode: string;
   isAuthenticated: boolean;
+  isAdmin?: boolean;
 }) {
   const [loadingCode, setLoadingCode] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<{
@@ -119,7 +121,11 @@ export function PayunitPlansClient({
       <section className="rounded-3xl bg-sage-700 text-white p-8 sm:p-10 shadow-lg space-y-4">
         <div className="inline-flex items-center gap-2 rounded-full bg-orange-300 text-slate-950 px-3.5 py-1 text-xs font-black uppercase tracking-wider">
           <Zap className="w-3.5 h-3.5" />
-          {paymentsEnabled ? "Live Checkout Active" : "Free Launch Mode Active"}
+          {isAdmin
+            ? "Admin Unlimited Access — Paid"
+            : paymentsEnabled
+            ? "Live Checkout Active"
+            : "Free Launch Mode Active"}
         </div>
         <h1 className="text-3xl sm:text-4xl font-black tracking-tight">
           Simple Per-Event Pricing — Built for Organizers
@@ -198,9 +204,9 @@ export function PayunitPlansClient({
                   <span className="text-xs font-extrabold uppercase tracking-wider text-sage-800">
                     {plan.code}
                   </span>
-                  {isFreePlan && (
+                  {(isFreePlan || isAdmin) && (
                     <span className="rounded-full bg-sage-100 text-sage-800 px-3 py-0.5 text-xs font-bold">
-                      Active Now
+                      {isAdmin ? "Paid (Admin)" : "Active Now"}
                     </span>
                   )}
                 </div>
@@ -233,12 +239,12 @@ export function PayunitPlansClient({
               </div>
 
               <div className="pt-6">
-                {isFreePlan ? (
+                {isFreePlan || isAdmin ? (
                   <Link
                     href="/create"
                     className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white font-black text-sm shadow-sm transition-colors"
                   >
-                    Start Creating Free
+                    {isAdmin ? "Paid — Create Event" : "Start Creating Free"}
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                 ) : (
