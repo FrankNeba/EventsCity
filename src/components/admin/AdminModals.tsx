@@ -53,6 +53,7 @@ export interface AdminUserDetail {
     slug: string;
     description: string | null;
     brandColor: string;
+    secondaryColor?: string;
     websiteUrl: string | null;
     subdomainActive: boolean;
     membersCount: number;
@@ -132,6 +133,7 @@ export interface AdminOrgItem {
   description: string | null;
   logoUrl: string | null;
   brandColor: string;
+  secondaryColor?: string;
   websiteUrl: string | null;
   subdomainActive: boolean;
   createdAt: string;
@@ -1005,10 +1007,16 @@ export function UserDetailModal({
                       >
                         <div className="min-w-0">
                           <div className="font-black text-sm text-slate-900 flex items-center gap-2">
-                            <span
-                              className="w-3 h-3 rounded-full shrink-0"
-                              style={{ backgroundColor: org.brandColor }}
-                            />
+                            <span className="inline-flex items-center -space-x-1 shrink-0">
+                              <span
+                                className="w-3 h-3 rounded-full border border-white"
+                                style={{ backgroundColor: org.brandColor }}
+                              />
+                              <span
+                                className="w-3 h-3 rounded-full border border-white"
+                                style={{ backgroundColor: org.secondaryColor || "#fed7aa" }}
+                              />
+                            </span>
                             <span className="truncate">{org.name}</span>
                           </div>
                           <div className="text-[11px] font-mono text-slate-500 mt-0.5">
@@ -1228,11 +1236,17 @@ export function OrgDetailModal({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs">
       <div className="w-full max-w-3xl rounded-2xl bg-white border border-orange-200 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
         <div
-          className="px-6 py-4 text-white flex items-center justify-between shrink-0"
-          style={{ backgroundColor: org.brandColor || "#3d5c3d" }}
+          className="px-6 py-4 text-white flex items-center justify-between shrink-0 border-b-4"
+          style={{
+            backgroundColor: org.brandColor || "#3d5c3d",
+            borderBottomColor: org.secondaryColor || "#fed7aa",
+          }}
         >
           <div>
-            <div className="text-[11px] font-mono font-bold opacity-90">
+            <div
+              className="text-[11px] font-mono font-bold"
+              style={{ color: org.secondaryColor || "#fed7aa" }}
+            >
               {org.slug}.eventscity.online
             </div>
             <h3 className="text-lg font-black">{org.name}</h3>

@@ -1182,10 +1182,18 @@ export function AdminDashboardClient({
                       <tr key={org.id} className="hover:bg-orange-50/40">
                         <td className="py-3 pr-3">
                           <div className="font-black text-slate-900 flex items-center gap-2">
-                            <span
-                              className="w-3 h-3 rounded-full shrink-0"
-                              style={{ backgroundColor: org.brandColor }}
-                            />
+                            <span className="inline-flex items-center -space-x-1 shrink-0">
+                              <span
+                                className="w-3 h-3 rounded-full border border-white"
+                                style={{ backgroundColor: org.brandColor }}
+                                title={`Primary: ${org.brandColor}`}
+                              />
+                              <span
+                                className="w-3 h-3 rounded-full border border-white"
+                                style={{ backgroundColor: org.secondaryColor || "#fed7aa" }}
+                                title={`Secondary: ${org.secondaryColor || "#fed7aa"}`}
+                              />
+                            </span>
                             {org.name}
                           </div>
                           <div className="text-[11px] font-mono text-slate-500">

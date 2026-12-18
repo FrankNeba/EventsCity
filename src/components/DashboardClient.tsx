@@ -36,6 +36,8 @@ export interface DashboardOrgItem {
   id: string;
   name: string;
   slug: string;
+  brandColor?: string;
+  secondaryColor?: string;
   subdomainActive?: boolean;
   myRole: string;
   membersCount: number;
@@ -58,6 +60,9 @@ export function DashboardClient({
   const [tab, setTab] = useState<"mine" | "saved" | "orgs">("mine");
   const [newOrgName, setNewOrgName] = useState("");
   const [newOrgSlug, setNewOrgSlug] = useState("");
+  const [newOrgDescription, setNewOrgDescription] = useState("");
+  const [newOrgPrimary, setNewOrgPrimary] = useState("#3d5c3d");
+  const [newOrgSecondary, setNewOrgSecondary] = useState("#fed7aa");
   const [orgMsg, setOrgMsg] = useState("");
   const [creatingOrg, setCreatingOrg] = useState(false);
   const [orgInviteEmail, setOrgInviteEmail] = useState<Record<string, string>>({});
@@ -105,6 +110,9 @@ export function DashboardClient({
         body: JSON.stringify({
           name: newOrgName.trim(),
           slug: cleanSlug || undefined,
+          description: newOrgDescription.trim() || null,
+          brandColor: newOrgPrimary,
+          secondaryColor: newOrgSecondary,
         }),
       });
       const data = await res.json();
@@ -118,6 +126,8 @@ export function DashboardClient({
             id: data.organization.id,
             name: data.organization.name,
             slug: data.organization.slug,
+            brandColor: data.organization.brandColor,
+            secondaryColor: data.organization.secondaryColor,
             subdomainActive: Boolean(data.organization.subdomainActive),
             myRole: data.organization.myRole,
             membersCount: data.organization._count?.members ?? 1,
@@ -127,6 +137,7 @@ export function DashboardClient({
         ]);
         setNewOrgName("");
         setNewOrgSlug("");
+        setNewOrgDescription("");
         setOrgMsg(`Organization created! Subdomain: https://${data.organization.slug}.eventscity.online`);
       }
     } finally {
@@ -276,8 +287,34 @@ export function DashboardClient({
                 value={newOrgSlug}
                 onChange={(e) => setNewOrgSlug(e.target.value)}
                 placeholder="Subdomain slug (e.g. afriq-tech)"
-                className="sm:w-64 px-4 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+                className="sm:w-56 px-4 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
               />
+              <div className="flex items-center gap-2">
+                <label
+                  title="Primary Brand Color"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50/40 text-[11px] font-bold text-slate-700 cursor-pointer"
+                >
+                  <input
+                    type="color"
+                    value={newOrgPrimary}
+                    onChange={(e) => setNewOrgPrimary(e.target.value)}
+                    className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent"
+                  />
+                  Primary
+                </label>
+                <label
+                  title="Secondary Brand Color"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50/40 text-[11px] font-bold text-slate-700 cursor-pointer"
+                >
+                  <input
+                    type="color"
+                    value={newOrgSecondary}
+                    onChange={(e) => setNewOrgSecondary(e.target.value)}
+                    className="w-6 h-6 rounded cursor-pointer border-0 bg-transparent"
+                  />
+                  Secondary
+                </label>
+              </div>
               <button
                 type="submit"
                 disabled={creatingOrg}
@@ -286,6 +323,14 @@ export function DashboardClient({
                 {creatingOrg ? "Creating..." : "Create Organization"}
               </button>
             </div>
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={newOrgDescription}
+              onChange={(e) => setNewOrgDescription(e.target.value)}
+              placeholder="Organization description (optional — displayed on your public organization page)"
+              className="w-full px-4 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+            />
             {orgMsg && (
               <div className="text-xs font-bold text-sage-800">{orgMsg}</div>
             )}
@@ -300,9 +345,21 @@ export function DashboardClient({
                 <div className="flex items-center justify-between gap-2">
                   <Link
                     href={`/dashboard/organizations/${org.id}`}
-                    className="font-black text-slate-900 hover:text-sage-800 text-base truncate"
+                    className="font-black text-slate-900 hover:text-sage-800 text-base truncate flex items-center gap-2"
                   >
-                    {org.name}
+                    <span className="inline-flex items-center -space-x-1 shrink-0">
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-white shadow-xs"
+                        style={{ backgroundColor: org.brandColor || "#3d5c3d" }}
+                        title={`Primary: ${org.brandColor || "#3d5c3d"}`}
+                      />
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-white shadow-xs"
+                        style={{ backgroundColor: org.secondaryColor || "#fed7aa" }}
+                        title={`Secondary: ${org.secondaryColor || "#fed7aa"}`}
+                      />
+                    </span>
+                    <span className="truncate">{org.name}</span>
                   </Link>
                   <span className="rounded-full bg-orange-100 text-sage-900 px-2.5 py-0.5 text-[11px] font-bold">
                     {org.myRole}

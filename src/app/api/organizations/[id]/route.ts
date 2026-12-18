@@ -162,8 +162,13 @@ export async function PATCH(
     const description =
       typeof body.description === "string" ? body.description.trim() || null : undefined;
     const brandColor =
-      typeof body.brandColor === "string" && /^#[0-9A-Fa-f]{6}$/.test(body.brandColor.trim())
+      typeof body.brandColor === "string" && /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(body.brandColor.trim())
         ? body.brandColor.trim()
+        : undefined;
+    const secondaryColor =
+      typeof body.secondaryColor === "string" &&
+      /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(body.secondaryColor.trim())
+        ? body.secondaryColor.trim()
         : undefined;
     const websiteUrlRaw =
       typeof body.websiteUrl === "string" ? body.websiteUrl.trim() || null : undefined;
@@ -198,6 +203,7 @@ export async function PATCH(
         ...(name !== undefined ? { name } : {}),
         ...(description !== undefined ? { description } : {}),
         ...(brandColor !== undefined ? { brandColor } : {}),
+        ...(secondaryColor !== undefined ? { secondaryColor } : {}),
         ...(websiteUrl !== undefined ? { websiteUrl } : {}),
         ...(logoUrl !== undefined ? { logoUrl } : {}),
       },

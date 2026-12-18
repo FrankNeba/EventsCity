@@ -128,7 +128,8 @@ model Organization {
   slug        String   @unique
   description String?
   logoUrl     String?
-  brandColor      String   @default("#0284C7")
+  brandColor      String   @default("#3d5c3d")
+  secondaryColor  String   @default("#fed7aa")
   websiteUrl      String?
   subdomainActive Boolean  @default(false)
   createdAt       DateTime @default(now())

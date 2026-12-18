@@ -19,8 +19,13 @@ const createOrgSchema = z.object({
   brandColor: z
     .string()
     .trim()
-    .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid hex color")
+    .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid primary hex color")
     .default("#3d5c3d"),
+  secondaryColor: z
+    .string()
+    .trim()
+    .regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/, "Invalid secondary hex color")
+    .default("#fed7aa"),
   websiteUrl: optionalSafeUrlSchema,
 });
 
@@ -104,6 +109,7 @@ export async function POST(req: NextRequest) {
         slug: desiredSlug,
         description: parsed.data.description || null,
         brandColor: parsed.data.brandColor,
+        secondaryColor: parsed.data.secondaryColor,
         websiteUrl: parsed.data.websiteUrl || null,
         subdomainActive: user.role === "ADMIN",
         members: {

@@ -84,6 +84,7 @@ export default async function OrganizationWorkspacePage(props: {
     description: organization.description,
     logoUrl: organization.logoUrl,
     brandColor: organization.brandColor,
+    secondaryColor: organization.secondaryColor,
     websiteUrl: organization.websiteUrl,
     subdomainActive: organization.subdomainActive,
     createdAt: organization.createdAt.toISOString(),

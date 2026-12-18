@@ -126,6 +126,8 @@ export default async function DashboardPage() {
         id: m.organization.id,
         name: m.organization.name,
         slug: m.organization.slug,
+        brandColor: m.organization.brandColor,
+        secondaryColor: m.organization.secondaryColor,
         subdomainActive: m.organization.subdomainActive,
         myRole: m.role,
         membersCount: m.organization._count.members,

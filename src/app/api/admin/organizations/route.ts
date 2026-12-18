@@ -88,6 +88,7 @@ export async function GET(req: NextRequest) {
         description: org.description,
         logoUrl: org.logoUrl,
         brandColor: org.brandColor,
+        secondaryColor: org.secondaryColor,
         websiteUrl: org.websiteUrl,
         subdomainActive: org.subdomainActive,
         createdAt: org.createdAt,

@@ -150,6 +150,7 @@ export async function GET(
           slug: m.organization.slug,
           description: m.organization.description,
           brandColor: m.organization.brandColor,
+          secondaryColor: m.organization.secondaryColor,
           websiteUrl: m.organization.websiteUrl,
           subdomainActive: m.organization.subdomainActive,
           membersCount: m.organization._count.members,

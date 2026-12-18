@@ -81,16 +81,20 @@ export default async function OrganizationPortalPage({
     .reverse();
 
   const brandColor = organization.brandColor || "#3d5c3d";
+  const secondaryColor = organization.secondaryColor || "#fed7aa";
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 pt-6 space-y-10">
       {/* Organization Hero */}
       <section
-        style={{ backgroundColor: brandColor }}
-        className="rounded-3xl text-white p-8 sm:p-12 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-6"
+        style={{ backgroundColor: brandColor, borderColor: secondaryColor }}
+        className="rounded-3xl text-white p-8 sm:p-12 shadow-lg border-2 flex flex-col sm:flex-row sm:items-center justify-between gap-6"
       >
         <div className="space-y-3 max-w-3xl">
-          <div className="inline-flex items-center gap-2 rounded-full bg-orange-200 text-slate-950 px-3.5 py-1 text-xs font-black uppercase tracking-wider">
+          <div
+            style={{ backgroundColor: secondaryColor }}
+            className="inline-flex items-center gap-2 rounded-full text-slate-950 px-3.5 py-1 text-xs font-black uppercase tracking-wider"
+          >
             <Globe className="w-3.5 h-3.5" />
             {organization.slug}
           </div>
@@ -98,11 +102,14 @@ export default async function OrganizationPortalPage({
             {organization.name}
           </h1>
           {organization.description && (
-            <p className="text-sm sm:text-base text-orange-50 leading-relaxed">
+            <p className="text-sm sm:text-base text-white/95 leading-relaxed whitespace-pre-line max-w-2xl">
               {organization.description}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-bold text-orange-100">
+          <div
+            style={{ color: secondaryColor }}
+            className="flex flex-wrap items-center gap-4 pt-1 text-xs font-bold"
+          >
             <span>{upcomingEvents.length} Upcoming Events</span>
             <span>•</span>
             <span>{pastEvents.length} Past Events</span>
@@ -129,12 +136,6 @@ export default async function OrganizationPortalPage({
             label="Copy Org Link"
             variant="dark"
           />
-          <Link
-            href="/events"
-            className="shrink-0 px-5 py-3 rounded-xl bg-orange-300 hover:bg-orange-200 text-slate-950 text-xs font-black shadow-sm"
-          >
-            Browse All EventsCity Events
-          </Link>
         </div>
       </section>
 
@@ -142,7 +143,7 @@ export default async function OrganizationPortalPage({
       <section className="space-y-5">
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-            <Calendar className="w-6 h-6 text-sage-700" />
+            <Calendar className="w-6 h-6" style={{ color: brandColor }} />
             Upcoming Events ({upcomingEvents.length})
           </h2>
         </div>

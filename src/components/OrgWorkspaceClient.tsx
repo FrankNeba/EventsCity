@@ -67,6 +67,7 @@ type OrgWorkspaceData = {
   description: string | null;
   logoUrl: string | null;
   brandColor: string;
+  secondaryColor: string;
   websiteUrl: string | null;
   subdomainActive: boolean;
   createdAt: string;
@@ -100,7 +101,8 @@ export function OrgWorkspaceClient({
   // Settings form state
   const [name, setName] = useState(initialOrg.name);
   const [description, setDescription] = useState(initialOrg.description || "");
-  const [brandColor, setBrandColor] = useState(initialOrg.brandColor || "#0284C7");
+  const [brandColor, setBrandColor] = useState(initialOrg.brandColor || "#3d5c3d");
+  const [secondaryColor, setSecondaryColor] = useState(initialOrg.secondaryColor || "#fed7aa");
   const [websiteUrl, setWebsiteUrl] = useState(initialOrg.websiteUrl || "");
   const [savingSettings, setSavingSettings] = useState(false);
 
@@ -236,7 +238,7 @@ export function OrgWorkspaceClient({
       const res = await fetch(`/api/organizations/${org.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, description, brandColor, websiteUrl }),
+        body: JSON.stringify({ name, description, brandColor, secondaryColor, websiteUrl }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -307,8 +309,12 @@ export function OrgWorkspaceClient({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-start gap-4">
             <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-black text-xl shrink-0 shadow-sm"
-              style={{ backgroundColor: org.brandColor || "#0284C7" }}
+              className="w-14 h-14 rounded-2xl flex items-center justify-center font-black text-xl shrink-0 shadow-sm border-2"
+              style={{
+                backgroundColor: org.brandColor || "#3d5c3d",
+                borderColor: org.secondaryColor || "#fed7aa",
+                color: "#ffffff",
+              }}
             >
               {org.name.slice(0, 2).toUpperCase()}
             </div>
@@ -713,19 +719,21 @@ export function OrgWorkspaceClient({
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Description
+                Description (Optional — displayed on public organization page)
               </label>
               <textarea
                 rows={3}
+                maxLength={500}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                placeholder="Tell visitors what your organization is about..."
                 className="w-full rounded-xl border border-orange-200 px-3.5 py-2.5 text-sm"
               />
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Brand Color (Hex)
+                  Primary Brand Color (Hex)
                 </label>
                 <div className="flex items-center gap-2">
                   <input
@@ -738,22 +746,69 @@ export function OrgWorkspaceClient({
                     type="text"
                     value={brandColor}
                     onChange={(e) => setBrandColor(e.target.value)}
+                    placeholder="#3d5c3d"
                     className="flex-1 rounded-xl border border-orange-200 px-3 py-2 text-sm font-mono"
                   />
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Website URL (Optional)
+                  Secondary Brand Color (Hex)
                 </label>
-                <input
-                  type="url"
-                  value={websiteUrl}
-                  onChange={(e) => setWebsiteUrl(e.target.value)}
-                  placeholder="https://example.com"
-                  className="w-full rounded-xl border border-orange-200 px-3.5 py-2.5 text-sm"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={secondaryColor}
+                    onChange={(e) => setSecondaryColor(e.target.value)}
+                    className="h-10 w-14 rounded-lg border border-orange-200 cursor-pointer"
+                  />
+                  <input
+                    type="text"
+                    value={secondaryColor}
+                    onChange={(e) => setSecondaryColor(e.target.value)}
+                    placeholder="#fed7aa"
+                    className="flex-1 rounded-xl border border-orange-200 px-3 py-2 text-sm font-mono"
+                  />
+                </div>
               </div>
+            </div>
+
+            {/* Live Brand Preview */}
+            <div
+              className="rounded-2xl p-4 text-white flex flex-wrap items-center justify-between gap-3 border"
+              style={{
+                backgroundColor: brandColor || "#3d5c3d",
+                borderColor: secondaryColor || "#fed7aa",
+              }}
+            >
+              <div className="space-y-1">
+                <span
+                  className="inline-block rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-slate-950"
+                  style={{ backgroundColor: secondaryColor || "#fed7aa" }}
+                >
+                  {org.slug}.eventscity.online
+                </span>
+                <div className="text-sm font-black">{name || org.name}</div>
+              </div>
+              <span
+                className="px-3.5 py-1.5 rounded-xl text-xs font-black text-slate-950"
+                style={{ backgroundColor: secondaryColor || "#fed7aa" }}
+              >
+                Live Portal Preview
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Website URL (Optional)
+              </label>
+              <input
+                type="url"
+                value={websiteUrl}
+                onChange={(e) => setWebsiteUrl(e.target.value)}
+                placeholder="https://example.com"
+                className="w-full rounded-xl border border-orange-200 px-3.5 py-2.5 text-sm"
+              />
             </div>
 
             <button
