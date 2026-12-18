@@ -76,9 +76,10 @@ export function CampaignDashboardClient({
   const router = useRouter();
   const [campaign, setCampaign] = useState(initialCampaign);
   const [submissions, setSubmissions] = useState(initialSubmissions);
+  const isIWillBeThere = campaign.type === "I_WILL_BE_THERE";
   const [tab, setTab] = useState<
     "overview" | "participants" | "design" | "referrals" | "analytics" | "settings"
-  >("overview");
+  >(isIWillBeThere ? "design" : "overview");
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsMsg, setSettingsMsg] = useState("");
 
@@ -133,86 +134,81 @@ export function CampaignDashboardClient({
     }
   }
 
-  const tabs = [
-    { id: "overview", label: "Overview", icon: Megaphone },
-    { id: "participants", label: `Participants (${submissions.length})`, icon: Users },
-    { id: "design", label: "Design", icon: Palette },
-    { id: "referrals", label: `Referral Links (${ambassadors.length})`, icon: Share2 },
-    { id: "analytics", label: "Analytics", icon: BarChart3 },
-    { id: "settings", label: "Settings", icon: Settings },
-  ] as const;
+  type CampaignTabId =
+    | "overview"
+    | "participants"
+    | "design"
+    | "referrals"
+    | "analytics"
+    | "settings";
+
+  const tabs: Array<{
+    id: CampaignTabId;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = isIWillBeThere
+    ? [
+        { id: "design", label: "Design", icon: Palette },
+        { id: "overview", label: "Overview", icon: Megaphone },
+        { id: "participants", label: `Participants (${submissions.length})`, icon: Users },
+        { id: "referrals", label: `Referral Links (${ambassadors.length})`, icon: Share2 },
+        { id: "analytics", label: "Analytics", icon: BarChart3 },
+        { id: "settings", label: "Settings", icon: Settings },
+      ]
+    : [
+        { id: "overview", label: "Overview", icon: Megaphone },
+        { id: "participants", label: `Participants (${submissions.length})`, icon: Users },
+        { id: "design", label: "Design", icon: Palette },
+        { id: "referrals", label: `Referral Links (${ambassadors.length})`, icon: Share2 },
+        { id: "analytics", label: "Analytics", icon: BarChart3 },
+        { id: "settings", label: "Settings", icon: Settings },
+      ];
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-      {/* Header */}
-      <div className="rounded-2xl bg-white border border-orange-200 p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+    <div className="w-full px-3 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-10 space-y-3 sm:space-y-5 overflow-x-hidden">
+      {/* Compact Mobile-First Header */}
+      <div className="rounded-2xl bg-white border border-orange-200 p-3 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-4">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] sm:text-xs font-bold">
             <Link
               href={`/dashboard/events/${event.id}`}
-              className="inline-flex items-center gap-1.5 text-sage-700 hover:underline"
+              className="inline-flex items-center gap-1 text-sage-700 hover:underline max-w-full truncate"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Back to {event.title}
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">{event.title}</span>
             </Link>
-            <span className="text-slate-300">/</span>
-            <span className="rounded-full bg-orange-100 text-sage-900 px-2.5 py-0.5 uppercase">
+            <span className="rounded-full bg-orange-100 text-sage-900 px-2 py-0.5 uppercase text-[10px]">
               {campaign.type.replace(/_/g, " ")}
             </span>
-            <span className="rounded-full bg-sage-100 text-sage-900 px-2.5 py-0.5 uppercase">
-              {campaign.status}
-            </span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+          <h1 className="text-base sm:text-2xl font-black text-slate-900 truncate">
             {campaign.title}
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() =>
-              navigator.clipboard.writeText(`${window.location.origin}/c/${campaign.slug}`)
+              navigator.clipboard?.writeText(`${window.location.origin}/c/${campaign.slug}`)
             }
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-orange-50 border border-orange-200 text-sage-900 text-xs font-bold hover:bg-orange-100 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl bg-orange-50 border border-orange-200 text-sage-900 text-xs font-bold hover:bg-orange-100 cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" />
-            Copy Campaign URL
+            Copy URL
           </button>
           <Link
             href={`/c/${campaign.slug}`}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black"
           >
-            Open Landing Page
+            Open Page
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
         </div>
       </div>
 
-      {/* KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-white border border-orange-200 p-5 shadow-sm">
-          <div className="text-xs font-bold uppercase text-slate-500">Page Visits</div>
-          <div className="mt-1 text-3xl font-black text-slate-900">{campaign.viewsCount}</div>
-        </div>
-        <div className="rounded-2xl bg-white border border-orange-200 p-5 shadow-sm">
-          <div className="text-xs font-bold uppercase text-slate-500">Flyers Generated</div>
-          <div className="mt-1 text-3xl font-black text-sage-700">
-            {campaign.generationsCount}
-          </div>
-        </div>
-        <div className="rounded-2xl bg-white border border-orange-200 p-5 shadow-sm">
-          <div className="text-xs font-bold uppercase text-slate-500">Downloads</div>
-          <div className="mt-1 text-3xl font-black text-sage-800">{campaign.downloadsCount}</div>
-        </div>
-        <div className="rounded-2xl bg-white border border-orange-200 p-5 shadow-sm">
-          <div className="text-xs font-bold uppercase text-slate-500">Submissions</div>
-          <div className="mt-1 text-3xl font-black text-orange-600">{submissions.length}</div>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      {/* Sleek scrollable tabs directly under header so Design appears immediately on mobile */}
+      <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {tabs.map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -220,18 +216,48 @@ export function CampaignDashboardClient({
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold cursor-pointer ${
+              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer ${
                 active
                   ? "bg-sage-700 text-white"
                   : "bg-white border border-orange-200 text-slate-700 hover:bg-orange-50"
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               {t.label}
             </button>
           );
         })}
       </div>
+
+      {/* KPI Row: shown prominently on Overview/Analytics or desktop; kept out of the way above Design on mobile */}
+      {tab !== "design" && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div className="rounded-2xl bg-white border border-orange-200 p-4 sm:p-5 shadow-sm">
+            <div className="text-xs font-bold uppercase text-slate-500">Page Visits</div>
+            <div className="mt-1 text-2xl sm:text-3xl font-black text-slate-900">
+              {campaign.viewsCount}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-white border border-orange-200 p-4 sm:p-5 shadow-sm">
+            <div className="text-xs font-bold uppercase text-slate-500">Flyers Generated</div>
+            <div className="mt-1 text-2xl sm:text-3xl font-black text-sage-700">
+              {campaign.generationsCount}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-white border border-orange-200 p-4 sm:p-5 shadow-sm">
+            <div className="text-xs font-bold uppercase text-slate-500">Downloads</div>
+            <div className="mt-1 text-2xl sm:text-3xl font-black text-sage-800">
+              {campaign.downloadsCount}
+            </div>
+          </div>
+          <div className="rounded-2xl bg-white border border-orange-200 p-4 sm:p-5 shadow-sm">
+            <div className="text-xs font-bold uppercase text-slate-500">Submissions</div>
+            <div className="mt-1 text-2xl sm:text-3xl font-black text-orange-600">
+              {submissions.length}
+            </div>
+          </div>
+        </div>
+      )}
 
       {tab === "overview" && (
         <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">

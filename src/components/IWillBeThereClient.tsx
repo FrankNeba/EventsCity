@@ -60,9 +60,14 @@ interface CampaignProps {
 export function IWillBeThereClient({ campaign, event }: CampaignProps) {
   const flyerRef = useRef<HTMLDivElement>(null);
   const parsedTpl = iWillBeThereTemplateSchema.safeParse(campaign.templateDesignJson);
-  const tpl: IWillBeThereTemplate = parsedTpl.success
+  const baseTpl: IWillBeThereTemplate = parsedTpl.success
     ? parsedTpl.data
     : createDefaultIWillBeThereTemplate(campaign.headline);
+  const [naturalDims, setNaturalDims] = useState<{ width: number; height: number } | null>(null);
+  const tpl: IWillBeThereTemplate =
+    baseTpl.readyMadeImageUrl && naturalDims
+      ? { ...baseTpl, width: naturalDims.width, height: naturalDims.height }
+      : baseTpl;
 
   const [participantName, setParticipantName] = useState("");
   // Photo is stored ONLY in browser memory — NEVER uploaded or saved to server.
@@ -78,8 +83,50 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
   });
   const [notice, setNotice] = useState("");
 
-  const scale = 0.4; // 1080x1350 -> 432x540 preview
+  const stageRef = useRef<HTMLDivElement>(null);
+  const readyImgRef = useRef<HTMLImageElement>(null);
+  const [availableWidth, setAvailableWidth] = useState(320);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      const w = el.clientWidth;
+      if (w > 0) {
+        setAvailableWidth(Math.max(240, Math.min(Math.floor(w), 420)));
+      }
+    };
+    updateWidth();
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const img = readyImgRef.current;
+    if (
+      baseTpl.readyMadeImageUrl &&
+      img &&
+      img.complete &&
+      img.naturalWidth > 0 &&
+      img.naturalHeight > 0 &&
+      (img.naturalWidth !== baseTpl.width || img.naturalHeight !== baseTpl.height)
+    ) {
+      setNaturalDims({ width: img.naturalWidth, height: img.naturalHeight });
+    }
+  }, [baseTpl.readyMadeImageUrl, baseTpl.width, baseTpl.height]);
+
+  const maxPreviewHeight = 540;
+  const scale = Math.min(availableWidth / tpl.width, maxPreviewHeight / tpl.height);
+  const previewWidth = Math.round(tpl.width * scale);
+  const previewHeight = Math.round(tpl.height * scale);
+  const scaleRef = useRef(scale);
+  useEffect(() => {
+    scaleRef.current = scale;
+  }, [scale]);
+
   const panRef = useRef<{
+    pointerId: number;
     startX: number;
     startY: number;
     origX: number;
@@ -88,20 +135,26 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
 
   useEffect(() => {
     function onMove(e: PointerEvent) {
-      if (!panRef.current) return;
-      const dx = (e.clientX - panRef.current.startX) / scale;
-      const dy = (e.clientY - panRef.current.startY) / scale;
+      if (!panRef.current || e.pointerId !== panRef.current.pointerId) return;
+      e.preventDefault();
+      const s = scaleRef.current || 0.35;
+      const dx = (e.clientX - panRef.current.startX) / s;
+      const dy = (e.clientY - panRef.current.startY) / s;
       setOffsetX(Math.max(-250, Math.min(250, Math.round(panRef.current.origX + dx))));
       setOffsetY(Math.max(-250, Math.min(250, Math.round(panRef.current.origY + dy))));
     }
-    function onUp() {
-      panRef.current = null;
+    function onUp(e: PointerEvent) {
+      if (panRef.current && e.pointerId === panRef.current.pointerId) {
+        panRef.current = null;
+      }
     }
-    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointermove", onMove, { passive: false });
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
     };
   }, []);
 
@@ -141,7 +194,7 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
       const dataUrl = await toPng(flyerRef.current, {
         width: tpl.width,
         height: tpl.height,
-        pixelRatio: 2,
+        pixelRatio: Math.max(tpl.width, tpl.height) > 1600 ? 1 : 2,
         cacheBust: true,
         style: {
           transform: "scale(1)",
@@ -232,25 +285,25 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
     : [event.venueName, event.city].filter(Boolean).join(" • ") || "Venue TBA";
 
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-10 space-y-5 sm:space-y-6 overflow-x-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <Link
           href={`/events/${event.slug}`}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-orange-200 text-sm font-bold text-slate-700 hover:bg-orange-50 transition-colors"
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-orange-200 text-xs sm:text-sm font-bold text-slate-700 hover:bg-orange-50 transition-colors max-w-full"
         >
-          <ArrowLeft className="w-4 h-4 text-sage-700" />
-          Back to {event.title}
+          <ArrowLeft className="w-4 h-4 text-sage-700 shrink-0" />
+          <span className="truncate">Back to {event.title}</span>
         </Link>
 
-        <div className="inline-flex items-center gap-2 rounded-full bg-sage-100 border border-sage-300 px-4 py-1.5 text-xs font-bold text-sage-900">
-          <ShieldCheck className="w-4 h-4 text-sage-700" />
-          Privacy Guarantee: Your photo stays in your browser and is NEVER saved
+        <div className="inline-flex items-center gap-2 rounded-2xl bg-sage-100 border border-sage-300 px-3.5 py-1.5 text-[11px] sm:text-xs font-bold text-sage-900">
+          <ShieldCheck className="w-4 h-4 text-sage-700 shrink-0" />
+          <span>Privacy Guarantee: Your photo stays in your browser and is NEVER saved</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* Left: Participant Photo Upload, Zoom & Crop Controls ONLY */}
-        <div className="lg:col-span-6 space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
+        {/* Controls (second on mobile so users see the flyer preview first) */}
+        <div className="order-2 lg:order-1 lg:col-span-6 min-w-0 space-y-5">
           <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-700 text-white px-3 py-1 text-xs font-black uppercase tracking-wider">
@@ -407,15 +460,19 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
           </div>
         </div>
 
-        {/* Right: Creator's Locked Design + Participant Photo Slot */}
-        <div className="lg:col-span-6 flex flex-col items-center">
-          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+        {/* Live Preview (FIRST on mobile so users immediately see the design) */}
+        <div
+          ref={stageRef}
+          className="order-1 lg:order-2 lg:col-span-6 w-full min-w-0 flex flex-col items-center"
+        >
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 text-center">
             Live Preview (Drag photo inside frame to crop)
           </div>
           <div
             style={{
-              width: Math.round(tpl.width * scale),
-              height: Math.round(tpl.height * scale),
+              width: previewWidth,
+              height: previewHeight,
+              touchAction: photoDataUrl ? "none" : "auto",
             }}
             className="relative rounded-3xl overflow-hidden shadow-xl border border-orange-200"
           >
@@ -426,16 +483,29 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
                 height: tpl.height,
                 transform: `scale(${scale})`,
                 transformOrigin: "top left",
-                background: tpl.backgroundGradient || tpl.backgroundColor,
+                background: tpl.readyMadeImageUrl
+                  ? "#f1f5f9"
+                  : tpl.backgroundGradient || tpl.backgroundColor,
               }}
               className="relative select-none overflow-hidden"
             >
               {tpl.readyMadeImageUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
+                  ref={readyImgRef}
                   src={tpl.readyMadeImageUrl}
                   alt={event.title}
-                  className="pointer-events-none absolute inset-0 w-full h-full object-cover"
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    if (
+                      img.naturalWidth > 0 &&
+                      img.naturalHeight > 0 &&
+                      (img.naturalWidth !== baseTpl.width || img.naturalHeight !== baseTpl.height)
+                    ) {
+                      setNaturalDims({ width: img.naturalWidth, height: img.naturalHeight });
+                    }
+                  }}
+                  className="pointer-events-none absolute inset-0 w-full h-full object-contain"
                 />
               ) : (
                 <>
@@ -474,7 +544,15 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
               <div
                 onPointerDown={(e) => {
                   if (!photoDataUrl) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    // ignore
+                  }
                   panRef.current = {
+                    pointerId: e.pointerId,
                     startX: e.clientX,
                     startY: e.clientY,
                     origX: offsetX,
@@ -492,8 +570,9 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
                   overflow: "hidden",
                   backgroundColor: photoDataUrl ? "transparent" : "rgba(15, 23, 42, 0.35)",
                   cursor: photoDataUrl ? "grab" : "default",
+                  touchAction: photoDataUrl ? "none" : "auto",
                 }}
-                className="flex flex-col items-center justify-center text-white"
+                className="flex flex-col items-center justify-center text-white touch-none"
               >
                 {photoDataUrl ? (
                   /* eslint-disable-next-line @next/next/no-img-element */
