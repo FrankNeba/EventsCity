@@ -301,29 +301,29 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
-        {/* Controls (second on mobile so users see the flyer preview first) */}
-        <div className="order-2 lg:order-1 lg:col-span-6 min-w-0 space-y-5">
-          <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-700 text-white px-3 py-1 text-xs font-black uppercase tracking-wider">
-                <Lock className="w-3 h-3" />
-                {campaign.headline}
-              </span>
-              <span className="text-xs font-bold text-slate-500">
-                {stats.generationsCount} generated • {stats.downloadsCount} downloaded
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-              {event.title}
-            </h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Upload your photo, zoom and crop it inside the frame, and download your flyer. The
-              flyer design is locked by {event.organizerName}.
-            </p>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+        {/* 1. Instructions Card (First card) */}
+        <div className="order-1 lg:col-span-6 lg:col-start-1 lg:row-start-1 min-w-0 rounded-2xl bg-white border border-orange-200 p-5 sm:p-6 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-sage-700 text-white px-3 py-1 text-xs font-black uppercase tracking-wider">
+              <Lock className="w-3 h-3" />
+              {campaign.headline}
+            </span>
+            <span className="text-xs font-bold text-slate-500">
+              {stats.generationsCount} generated • {stats.downloadsCount} downloaded
+            </span>
           </div>
+          <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+            {event.title}
+          </h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            {campaign.instructions ||
+              `Follow 3 quick steps: enter your name, upload your photo, and drag or zoom it inside the frame before downloading. Design locked by ${event.organizerName}.`}
+          </p>
+        </div>
 
-          <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-5">
+        {/* 2. Upload Name, Photo, Zoom & Download Card (Immediately after the image on mobile) */}
+        <div className="order-3 lg:col-span-6 lg:col-start-1 lg:row-start-2 min-w-0 rounded-2xl bg-white border border-orange-200 p-5 sm:p-6 shadow-sm space-y-5">
             {tpl.nameSlot.enabled && (
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
@@ -347,7 +347,7 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
               <div className="flex flex-wrap items-center gap-3">
                 <label className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-bold cursor-pointer shadow-sm transition-colors">
                   <ImagePlus className="w-4 h-4" />
-                  {photoDataUrl ? "Change Photo" : "Choose Photo from Device"}
+                  {photoDataUrl ? "Change Photo" : "Upload Photo"}
                   <input
                     type="file"
                     accept="image/*"
@@ -368,7 +368,7 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
                     className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold hover:bg-rose-100 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Reset Photo
+                    Reset
                   </button>
                 )}
               </div>
@@ -442,28 +442,27 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
                 type="button"
                 onClick={handleGenerateAndDownload}
                 disabled={exporting}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-black shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer disabled:opacity-60"
               >
                 <Download className="w-4 h-4" />
-                {exporting ? "Rendering PNG..." : "Download My Flyer (PNG)"}
+                {exporting ? "Rendering..." : "Download PNG"}
               </button>
 
               <button
                 type="button"
                 onClick={handleShareLink}
-                className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-orange-300 hover:bg-orange-400 text-slate-950 text-sm font-black transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-colors cursor-pointer"
               >
                 <Share2 className="w-4 h-4" />
-                Share Link
+                Share
               </button>
             </div>
-          </div>
         </div>
 
-        {/* Live Preview (FIRST on mobile so users immediately see the design) */}
+        {/* Live Preview (Second on mobile: right after Instructions, right before Upload/Zoom card) */}
         <div
           ref={stageRef}
-          className="order-1 lg:order-2 lg:col-span-6 w-full min-w-0 flex flex-col items-center"
+          className="order-2 lg:col-span-6 lg:col-start-7 lg:row-start-1 lg:row-span-2 w-full min-w-0 flex flex-col items-center"
         >
           <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2 text-center">
             Live Preview (Drag photo inside frame to crop)

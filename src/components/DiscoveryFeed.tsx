@@ -97,26 +97,26 @@ export function DiscoveryFeed({
               receipts and participate in each event&apos;s I Will Be There campaign.
             </p>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
               <Link
                 href="/create"
-                className="inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-orange-300 text-slate-950 font-black text-sm shadow-sm hover:bg-orange-200 transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-orange-300 text-slate-950 font-black text-sm shadow-sm hover:bg-orange-200 transition-colors"
               >
                 <PlusCircle className="w-4 h-4" />
-                Create an Event
+                Create Event
               </Link>
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800 transition-colors"
               >
                 My Studio
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <a
                 href="#discover-grid"
-                className="inline-flex items-center gap-2 px-5 py-3.5 rounded-xl bg-sage-800 border border-orange-300 text-white font-bold text-sm hover:bg-sage-900 transition-colors"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 border border-white/25 text-white font-bold text-sm hover:bg-white/20 transition-colors"
               >
-                Browse Events ({initialEvents.length})
+                Browse ({initialEvents.length})
               </a>
             </div>
 

@@ -347,27 +347,27 @@ export function OrgWorkspaceClient({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <Link
               href={`/org/${org.slug}`}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-orange-200 bg-orange-50 text-sage-950 text-xs font-bold hover:bg-orange-100 transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
             >
-              <ExternalLink className="w-4 h-4" />
-              Public Org Page
+              <ExternalLink className="w-3.5 h-3.5" />
+              View Page
             </Link>
             <CopyLinkButton
               kind="org"
               slug={org.slug}
               subdomainActive={org.subdomainActive}
-              label="Copy Org Link"
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-orange-200 bg-white hover:bg-orange-50 text-slate-800 text-xs font-bold transition-colors cursor-pointer"
+              label="Copy Link"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
             />
             <Link
               href={`/create?orgId=${org.id}`}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"
             >
-              <Plus className="w-4 h-4" />
-              Create Event in Organization
+              <Plus className="w-3.5 h-3.5" />
+              New Event
             </Link>
           </div>
         </div>
@@ -505,19 +505,19 @@ export function OrgWorkspaceClient({
                     </div>
                   </div>
 
-                  <div className="px-5 py-3.5 bg-orange-50/60 border-t border-orange-100 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                  <div className="px-5 py-3 bg-slate-50/70 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
                       <Link
                         href={`/dashboard/events/${ev.id}`}
-                        className="px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold"
+                        className="px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold transition-colors"
                       >
-                        Manage Event
+                        Manage
                       </Link>
                       <Link
                         href={`/events/${ev.slug}`}
-                        className="px-3 py-1.5 rounded-lg border border-orange-200 bg-white hover:bg-orange-50 text-slate-800 text-xs font-bold"
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
                       >
-                        Public Page
+                        View
                       </Link>
                       <CopyLinkButton
                         kind="event"
@@ -530,7 +530,7 @@ export function OrgWorkspaceClient({
                       <button
                         type="button"
                         onClick={() => handleDeleteEvent(ev.id, ev.title)}
-                        className="p-1.5 rounded-lg text-red-600 hover:bg-red-50"
+                        className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors cursor-pointer"
                         title="Delete event"
                       >
                         <Trash2 className="w-4 h-4" />

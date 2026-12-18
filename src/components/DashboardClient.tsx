@@ -188,19 +188,19 @@ export function DashboardClient({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <Link
             href="/dashboard/billing"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-orange-200 text-sage-950 text-sm font-bold hover:bg-orange-50 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
           >
-            <CreditCard className="w-4 h-4 text-sage-700" />
-            Billing &amp; Plans
+            <CreditCard className="w-3.5 h-3.5 text-sage-700" />
+            Billing
           </Link>
           <Link
             href="/create"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-black shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"
           >
-            <PlusCircle className="w-4 h-4" />
+            <PlusCircle className="w-3.5 h-3.5" />
             New Event
           </Link>
         </div>
@@ -382,31 +382,33 @@ export function DashboardClient({
                   </span>{" "}
                   • {org.membersCount} members • {org.eventsCount} events
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={`/dashboard/organizations/${org.id}`}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold"
-                  >
-                    <Building2 className="w-3.5 h-3.5" />
-                    Open Workspace
-                  </Link>
-                  <Link
-                    href={`/org/${org.slug}`}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-orange-100 hover:bg-orange-200 text-sage-950 text-xs font-bold"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Public Page
-                  </Link>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-1.5">
+                    <Link
+                      href={`/dashboard/organizations/${org.id}`}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold transition-colors"
+                    >
+                      <Building2 className="w-3.5 h-3.5" />
+                      Manage
+                    </Link>
+                    <Link
+                      href={`/org/${org.slug}`}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      View
+                    </Link>
+                  </div>
                   <CopyLinkButton
                     kind="org"
                     slug={org.slug}
                     subdomainActive={org.subdomainActive}
-                    label="Copy Org Link"
+                    label="Copy Link"
                     compact
                   />
                 </div>
                 {(org.myRole === "OWNER" || org.myRole === "ADMIN") && (
-                  <div className="pt-2 border-t border-orange-100 space-y-2">
+                  <div className="pt-2 border-t border-slate-100 space-y-2">
                     <div className="flex gap-2">
                       <input
                         type="email"
@@ -415,14 +417,14 @@ export function DashboardClient({
                           setOrgInviteEmail((p) => ({ ...p, [org.id]: e.target.value }))
                         }
                         placeholder="Invite admin email..."
-                        className="flex-1 px-3 py-1.5 rounded-lg border border-orange-200 text-xs"
+                        className="flex-1 min-w-0 px-3 py-1.5 rounded-lg border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-sage-600"
                       />
                       <button
                         type="button"
                         onClick={() => handleInviteOrgAdmin(org.id)}
-                        className="px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer shrink-0"
                       >
-                        Invite Admin
+                        Invite
                       </button>
                     </div>
                     {orgInviteNotice[org.id] && (
@@ -519,58 +521,64 @@ export function DashboardClient({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-orange-100">
-                {tab === "mine" && (
-                  <>
-                    <Link
-                      href={`/dashboard/events/${ev.id}`}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"
-                    >
-                      <Settings className="w-3.5 h-3.5" />
-                      Manage Workspace
-                    </Link>
-                    <Link
-                      href={`/pricing?eventId=${ev.id}`}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-200 hover:bg-orange-300 text-sage-950 text-xs font-black transition-colors"
-                    >
-                      <CreditCard className="w-3.5 h-3.5" />
-                      Pay / Upgrade Plan
-                    </Link>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {tab === "mine" && (
+                    <>
+                      <Link
+                        href={`/dashboard/events/${ev.id}`}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold transition-colors"
+                      >
+                        <Settings className="w-3.5 h-3.5" />
+                        Manage
+                      </Link>
+                      <Link
+                        href={`/pricing?eventId=${ev.id}`}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors"
+                      >
+                        <CreditCard className="w-3.5 h-3.5 text-sage-700" />
+                        Upgrade
+                      </Link>
+                      <select
+                        value={ev.status}
+                        onChange={(e) => handleStatusChange(ev.id, e.target.value)}
+                        aria-label="Event status"
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700 cursor-pointer"
+                      >
+                        <option value="PUBLISHED">Published</option>
+                        <option value="DRAFT">Draft</option>
+                        <option value="ONGOING">Ongoing</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="CANCELLED">Cancelled</option>
+                      </select>
+                    </>
+                  )}
+                </div>
 
-                    <select
-                      value={ev.status}
-                      onChange={(e) => handleStatusChange(ev.id, e.target.value)}
-                      aria-label="Event status"
-                      className="px-3 py-2 rounded-xl border border-orange-200 bg-orange-50 text-xs font-bold text-slate-800 cursor-pointer"
-                    >
-                      <option value="PUBLISHED">Published</option>
-                      <option value="DRAFT">Draft</option>
-                      <option value="ONGOING">Ongoing</option>
-                      <option value="COMPLETED">Completed</option>
-                      <option value="CANCELLED">Cancelled</option>
-                    </select>
-
+                <div className="flex items-center gap-1.5">
+                  <Link
+                    href={`/events/${ev.slug}`}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"
+                  >
+                    View
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </Link>
+                  <CopyLinkButton
+                    kind="event"
+                    slug={ev.slug}
+                    label="Copy Link"
+                    compact
+                  />
+                  {tab === "mine" && (
                     <button
                       onClick={() => handleDelete(ev.id)}
-                      title="Delete flyer"
-                      className="p-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                      title="Delete event"
+                      className="p-1.5 rounded-lg border border-slate-200 bg-white text-slate-400 hover:text-rose-600 hover:bg-rose-50 hover:border-rose-200 cursor-pointer transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                  </>
-                )}
-                <Link
-                  href={`/events/${ev.slug}`}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-orange-200 bg-white text-slate-800 text-xs font-bold hover:bg-orange-50"
-                >
-                  Public Page
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </Link>
-                <CopyLinkButton
-                  kind="event"
-                  slug={ev.slug}
-                  label="Copy Event Link"
-                />
+                  )}
+                </div>
               </div>
             </div>
           ))}

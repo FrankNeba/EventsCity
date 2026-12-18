@@ -962,9 +962,9 @@ export function EventWorkspaceClient({
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           {isOrganizer && (
-            <div className="inline-flex items-center gap-1.5 rounded-xl border border-orange-200 bg-orange-50 px-2 py-1">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-2 py-1">
               <select
                 value={upgradePlanCode}
                 onChange={(e) => setUpgradePlanCode(e.target.value)}
@@ -982,7 +982,7 @@ export function EventWorkspaceClient({
                 onClick={handleUpgradeEventPlan}
                 className="px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-[11px] font-black cursor-pointer disabled:opacity-60"
               >
-                {upgradingPlan ? "..." : "Pay Plan"}
+                {upgradingPlan ? "..." : "Pay"}
               </button>
             </div>
           )}
@@ -993,40 +993,40 @@ export function EventWorkspaceClient({
                   type="button"
                   onClick={() => handleTogglePublish("PUBLISHED")}
                   disabled={publishingEvent}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-orange-300 hover:bg-orange-400 text-slate-950 text-xs font-black shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-300 hover:bg-orange-400 text-slate-950 text-xs font-black shadow-sm transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  {publishingEvent ? "Publishing..." : "Publish Event"}
+                  {publishingEvent ? "Publishing..." : "Publish"}
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => handleTogglePublish("DRAFT")}
                   disabled={publishingEvent}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-50 border border-orange-200 text-slate-800 text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  Unpublish (Draft)
+                  Unpublish
                 </button>
               )}
               <a
                 href={`/api/events/${event.id}/export`}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sage-600 hover:bg-sage-700 text-white text-xs font-black shadow-sm transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors"
               >
-                <Download className="w-4 h-4" />
-                Export CSV
+                <Download className="w-3.5 h-3.5 text-sage-700" />
+                Export
               </a>
             </>
           )}
           <CopyLinkButton
             kind="event"
             slug={event.slug}
-            label="Copy Event Link"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-orange-200 hover:bg-orange-50 text-slate-800 text-xs font-black shadow-sm transition-colors cursor-pointer"
+            label="Copy Link"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
           />
           <Link
             href={`/events/${event.slug}`}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm transition-colors"
           >
-            {eventStatus === "DRAFT" ? "Preview Page" : "Public Page"}
+            {eventStatus === "DRAFT" ? "Preview" : "View Page"}
             <ExternalLink className="w-3.5 h-3.5" />
           </Link>
         </div>
