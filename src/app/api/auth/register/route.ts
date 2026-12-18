@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, setSessionCookie, signSessionToken } from "@/lib/auth";
-import { sendWelcomeEmail } from "@/lib/email";
+import { hashPassword } from "@/lib/auth";
+import { sendVerificationEmail } from "@/lib/email";
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
@@ -32,12 +33,18 @@ export async function POST(req: NextRequest) {
     }
 
     const passwordHash = await hashPassword(password);
+    const rawVerifyToken = crypto.randomBytes(32).toString("hex");
+    const verifyTokenHash = crypto.createHash("sha256").update(rawVerifyToken).digest("hex");
+
     const user = await prisma.user.create({
       data: {
         name,
         email,
         passwordHash,
         organization: organization || null,
+        emailVerified: false,
+        verificationTokenHash: verifyTokenHash,
+        verificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
       },
       select: {
         id: true,
@@ -49,21 +56,20 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    const token = await signSessionToken({
-      userId: user.id,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-    });
-    await setSessionCookie(token);
-
-    void sendWelcomeEmail({
+    await sendVerificationEmail({
       to: user.email,
       name: user.name,
-      studioUrl: `${req.nextUrl.origin}/dashboard`,
+      verifyUrl: `${req.nextUrl.origin}/verify-email?token=${encodeURIComponent(rawVerifyToken)}`,
     });
 
-    return NextResponse.json({ user }, { status: 201 });
+    return NextResponse.json(
+      {
+        user,
+        requiresVerification: true,
+        message: "Account created! Please check your email to verify your address before signing in.",
+      },
+      { status: 201 }
+    );
   } catch (error) {
     console.error("Register error:", error);
     return NextResponse.json(

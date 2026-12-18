@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Zap, UserPlus, Loader2, CheckCircle2 } from "lucide-react";
+import { Zap, UserPlus, Loader2, CheckCircle2, Eye, EyeOff } from "lucide-react";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -11,8 +11,10 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [organization, setOrganization] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [verifyMessage, setVerifyMessage] = useState("");
   const [nextUrl, setNextUrl] = useState("/dashboard");
 
   useEffect(() => {
@@ -38,6 +40,13 @@ export default function RegisterPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Could not create account");
+        return;
+      }
+      if (data.requiresVerification) {
+        setVerifyMessage(
+          data.message ||
+            "Account created! Please check your email and click the verification link before signing in."
+        );
         return;
       }
       router.push(nextUrl);
@@ -101,6 +110,18 @@ export default function RegisterPage() {
               </div>
             )}
 
+            {verifyMessage && (
+              <div className="rounded-xl bg-sage-50 border border-sage-300 px-4 py-4 text-sm font-bold text-sage-900 space-y-2">
+                <div>{verifyMessage}</div>
+                <Link
+                  href="/login"
+                  className="inline-block text-xs font-black text-sage-800 underline"
+                >
+                  Go to Sign In
+                </Link>
+              </div>
+            )}
+
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -147,15 +168,25 @@ export default function RegisterPage() {
                 <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
                   Password (min 6 characters) *
                 </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Create a strong password"
-                  className="w-full px-4 py-3 rounded-xl border border-orange-200 bg-orange-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Create a strong password"
+                    className="w-full pl-4 pr-11 py-3 rounded-xl border border-orange-200 bg-orange-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800 cursor-pointer p-1"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
               </div>
 
               <button

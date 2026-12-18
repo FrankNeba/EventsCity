@@ -99,8 +99,13 @@ model User {
   avatarUrl    String?
   bio          String?
   organization String?
-  role         UserRole @default(USER)
-  createdAt    DateTime @default(now())
+  role                  UserRole  @default(USER)
+  emailVerified         Boolean   @default(false)
+  verificationTokenHash String?
+  verificationExpires   DateTime?
+  resetTokenHash        String?
+  resetExpires          DateTime?
+  createdAt             DateTime  @default(now())
   updatedAt    DateTime @updatedAt
 
   events          EventFlyer[]
@@ -111,6 +116,8 @@ model User {
   auditLogs       AuditLog[]
 
   @@index([email])
+  @@index([verificationTokenHash])
+  @@index([resetTokenHash])
 }
 
 model Organization {

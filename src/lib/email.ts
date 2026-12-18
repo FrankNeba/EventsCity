@@ -63,32 +63,41 @@ function wrapEmailLayout(title: string, bodyHtml: string) {
   `;
 }
 
-export async function sendWelcomeEmail(params: { to: string; name: string; studioUrl: string }) {
+export async function sendVerificationEmail(params: {
+  to: string;
+  name: string;
+  verifyUrl: string;
+}) {
   return sendEmail({
     to: params.to,
-    subject: "Welcome to EventsCity — Your Studio is Ready",
+    subject: "Verify Your EventsCity Email Address",
     html: wrapEmailLayout(
-      `Welcome, ${params.name}!`,
-      `<p>Your EventsCity account has been created.</p>
-       <p>You can now create events, design flyers, launch I Will Be There campaigns, manage ticket sales, and run door QR check-in from your Studio.</p>
+      `Verify Your Email, ${params.name}`,
+      `<p>Please confirm your email address to activate your EventsCity account and sign in.</p>
        <p style="margin-top:20px;">
-         <a href="${params.studioUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px;">Open My Studio</a>
-       </p>`
+         <a href="${params.verifyUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px;">Verify Email Address</a>
+       </p>
+       <p style="margin-top:16px; font-size:12px; color:#64748b;">This verification link expires in 24 hours.</p>`
     ),
   });
 }
 
-export async function sendLoginAlertEmail(params: { to: string; name: string; studioUrl: string }) {
+export async function sendPasswordResetEmail(params: {
+  to: string;
+  name: string;
+  resetUrl: string;
+}) {
   return sendEmail({
     to: params.to,
-    subject: "New Sign-In to Your EventsCity Account",
+    subject: "Reset Your EventsCity Password",
     html: wrapEmailLayout(
-      "New Sign-In Detected",
+      "Password Reset Request",
       `<p>Hi ${params.name},</p>
-       <p>A new sign-in to your EventsCity account (<strong>${params.to}</strong>) just occurred.</p>
-       <p style="margin-top:16px;">
-         <a href="${params.studioUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:10px 18px; border-radius:10px;">Go to Studio</a>
-       </p>`
+       <p>We received a request to reset the password for your EventsCity account (<strong>${params.to}</strong>).</p>
+       <p style="margin-top:20px;">
+         <a href="${params.resetUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px;">Reset Password</a>
+       </p>
+       <p style="margin-top:16px; font-size:12px; color:#64748b;">This link expires in 1 hour. If you did not request a password reset, you can safely ignore this email.</p>`
     ),
   });
 }
