@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   CreditCard,
@@ -30,6 +31,8 @@ export function PayunitPlansClient({
   payunitMode,
   isAuthenticated,
   isAdmin = false,
+  userEvents = [],
+  initialEventId,
 }: {
   plans: PlanItem[];
   paymentsEnabled: boolean;
@@ -37,7 +40,15 @@ export function PayunitPlansClient({
   payunitMode: string;
   isAuthenticated: boolean;
   isAdmin?: boolean;
+  userEvents?: Array<{ id: string; title: string; slug: string; planCode: string }>;
+  initialEventId?: string;
 }) {
+  const router = useRouter();
+  const [selectedEventId, setSelectedEventId] = useState<string>(
+    initialEventId && userEvents.some((e) => e.id === initialEventId)
+      ? initialEventId
+      : userEvents[0]?.id || ""
+  );
   const [loadingCode, setLoadingCode] = useState<string | null>(null);
   const [simResult, setSimResult] = useState<{
     transactionId: string;
@@ -60,12 +71,27 @@ export function PayunitPlansClient({
   async function handleTestCheckout(planCode: string) {
     setError("");
     setSimResult(null);
+
+    if (!isAuthenticated) {
+      router.push("/login?next=/pricing");
+      return;
+    }
+
+    if (!selectedEventId) {
+      if (userEvents.length === 0) {
+        router.push("/create");
+        return;
+      }
+      setError("Please select which event you want to pay for.");
+      return;
+    }
+
     setLoadingCode(planCode);
     try {
       const res = await fetch("/api/payments/initialize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ planCode }),
+        body: JSON.stringify({ planCode, eventId: selectedEventId }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -185,6 +211,63 @@ export function PayunitPlansClient({
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
+        </div>
+      )}
+
+      {!isAuthenticated ? (
+        <div className="rounded-2xl bg-white border-2 border-orange-300 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="text-sm text-slate-700 font-semibold">
+            Sign in and create an event first to pay for and activate an event plan.
+          </div>
+          <div className="flex gap-2">
+            <Link
+              href="/login?next=/pricing"
+              className="px-4 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black"
+            >
+              Sign In to Pay
+            </Link>
+            <Link
+              href="/register?next=/create"
+              className="px-4 py-2 rounded-xl bg-orange-100 hover:bg-orange-200 text-sage-950 text-xs font-bold"
+            >
+              Create Account
+            </Link>
+          </div>
+        </div>
+      ) : userEvents.length === 0 ? (
+        <div className="rounded-2xl bg-white border-2 border-orange-300 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="text-sm text-slate-700 font-semibold">
+            You haven&apos;t created any events yet. Create an event first, then select a plan to pay for it.
+          </div>
+          <Link
+            href="/create"
+            className="px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black"
+          >
+            Create Your First Event
+          </Link>
+        </div>
+      ) : (
+        <div className="rounded-2xl bg-white border border-orange-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-black uppercase tracking-wider text-sage-800">
+              Select Event to Pay For
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Plan payments apply per event and activate features like Organization Subdomains (2,000 XAF+).
+            </p>
+          </div>
+          <select
+            value={selectedEventId}
+            onChange={(e) => setSelectedEventId(e.target.value)}
+            aria-label="Select event to pay for"
+            className="sm:w-80 px-4 py-2.5 rounded-xl border border-orange-300 bg-orange-50 text-sm font-bold text-slate-900"
+          >
+            {userEvents.map((ev) => (
+              <option key={ev.id} value={ev.id}>
+                {ev.title} ({ev.planCode})
+              </option>
+            ))}
+          </select>
         </div>
       )}
 

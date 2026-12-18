@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { PaymentStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { canManageEvent, getEventWithAccess } from "@/lib/permissions";
 import {
   getPayunitCallbackOrigin,
   getPayunitConfig,
@@ -12,7 +13,7 @@ import {
 
 const initSchema = z.object({
   planCode: z.string().trim().min(1).default("PRO_PROMOTE"),
-  eventId: z.string().trim().optional().nullable(),
+  eventId: z.string().trim().min(1, "Please select an event to pay for"),
   amount: z.number().int().min(0).optional(),
   currency: z.string().trim().default("XAF"),
   paymentCountry: z.string().trim().default("CM"),
@@ -20,6 +21,14 @@ const initSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    const sessionUser = await getSessionUser();
+    if (!sessionUser) {
+      return NextResponse.json(
+        { error: "Please sign in before paying for an event plan." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const parsed = initSchema.safeParse(body);
     if (!parsed.success) {
@@ -29,9 +38,19 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const sessionUser = await getSessionUser();
     const payunitCfg = getPayunitConfig();
     const { planCode, eventId, currency, paymentCountry } = parsed.data;
+
+    const { event, access } = await getEventWithAccess(eventId, sessionUser.id, sessionUser.role);
+    if (!event) {
+      return NextResponse.json({ error: "Selected event not found" }, { status: 404 });
+    }
+    if (!canManageEvent(access)) {
+      return NextResponse.json(
+        { error: "Forbidden: you do not have permission to manage this event" },
+        { status: 403 }
+      );
+    }
 
     const plan = await prisma.pricingPlan.findUnique({
       where: { code: planCode },

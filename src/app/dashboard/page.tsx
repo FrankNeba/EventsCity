@@ -96,6 +96,7 @@ export default async function DashboardPage() {
     category: ev.category,
     format: ev.format,
     status: ev.status,
+    planCode: ev.planCode,
     isFeatured: ev.isFeatured,
     theme: ev.theme,
     layout: ev.layout,

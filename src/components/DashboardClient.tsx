@@ -21,6 +21,7 @@ export interface DashboardEventItem extends FlyerRenderData {
   slug: string;
   format: string;
   status: string;
+  planCode?: string;
   isFeatured: boolean;
   startDate: string;
   isOnline: boolean;
@@ -405,6 +406,9 @@ export function DashboardClient({
                     <span className="rounded-full bg-orange-100 text-sage-900 px-2.5 py-0.5 text-[11px] font-bold uppercase">
                       {ev.format}
                     </span>
+                    <span className="rounded-full bg-orange-200 text-sage-950 px-2.5 py-0.5 text-[11px] font-bold">
+                      {ev.planCode || "FREE_LAUNCH"}
+                    </span>
                     <span className="text-xs font-bold text-sage-800">{ev.category}</span>
                     <span className="text-xs text-slate-400">•</span>
                     <span className="text-xs text-slate-500">
@@ -435,6 +439,13 @@ export function DashboardClient({
                     >
                       <Settings className="w-3.5 h-3.5" />
                       Manage Workspace
+                    </Link>
+                    <Link
+                      href={`/pricing?eventId=${ev.id}`}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-orange-200 hover:bg-orange-300 text-sage-950 text-xs font-black transition-colors"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      Pay / Upgrade Plan
                     </Link>
 
                     <select
