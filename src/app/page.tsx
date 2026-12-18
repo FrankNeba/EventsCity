@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
+import { FaqSection } from "@/components/FaqSection";
 import {
   ArrowRight,
   Calendar,
@@ -116,6 +117,39 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      <section className="rounded-3xl bg-white border border-orange-200 p-6 sm:p-10 shadow-sm grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+        <div className="lg:col-span-8 space-y-3">
+          <span className="inline-block rounded-full bg-orange-100 text-sage-900 px-3 py-1 text-xs font-black uppercase tracking-wider">
+            About EventsCity
+          </span>
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
+            Built for organizers who want full control from flyer design to gate check-in.
+          </h2>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Start free with up to 3 active or upcoming events, sell tickets via MTN MoMo &amp;
+            Orange Money with transparent 92% payouts, invite event admins or check-in staff, and
+            launch your own <span className="font-mono font-bold text-sage-800">&lt;org&gt;.eventscity.online</span>{" "}
+            portal.
+          </p>
+        </div>
+        <div className="lg:col-span-4 flex flex-wrap lg:justify-end gap-3">
+          <Link
+            href="/about"
+            className="px-5 py-3 rounded-xl bg-orange-100 hover:bg-orange-200 text-sage-950 text-sm font-black transition-colors"
+          >
+            Learn More
+          </Link>
+          <Link
+            href="/contact"
+            className="px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-black transition-colors"
+          >
+            Contact Us
+          </Link>
+        </div>
+      </section>
+
+      <FaqSection />
 
       <section className="rounded-3xl bg-white border border-orange-200 p-6 sm:p-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
         <div className="flex items-start gap-3">
