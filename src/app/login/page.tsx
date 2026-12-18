@@ -42,20 +42,23 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemo() {
-    setEmail("demo@eventflyer.io");
-    setPassword("EventFlyer2026!");
-  }
-
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 pt-8">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         <div className="lg:col-span-6 rounded-3xl bg-sage-700 text-white p-8 sm:p-12 flex flex-col justify-between shadow-lg">
           <div className="space-y-4">
-            <span className="inline-flex items-center gap-2 rounded-full bg-orange-300 text-slate-950 px-3.5 py-1 text-xs font-black uppercase tracking-wider">
-              <Zap className="w-3.5 h-3.5" />
-              EventsCity Studio Access
-            </span>
+            <div className="flex items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/logo.svg"
+                alt="EventsCity"
+                className="h-11 w-11 rounded-xl object-contain bg-white p-1 shadow-sm"
+              />
+              <span className="inline-flex items-center gap-2 rounded-full bg-orange-300 text-slate-950 px-3.5 py-1 text-xs font-black uppercase tracking-wider">
+                <Zap className="w-3.5 h-3.5" />
+                EventsCity Studio Access
+              </span>
+            </div>
             <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight">
               Welcome back to your EventsCity Studio.
             </h1>

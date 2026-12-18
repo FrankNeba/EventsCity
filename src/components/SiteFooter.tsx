@@ -15,9 +15,12 @@ export function SiteFooter() {
     return (
       <footer className="w-full border-t border-orange-200 bg-white py-6 px-4 sm:px-6 lg:px-8 mt-16">
         <div className="w-full flex items-center justify-center gap-2 text-sm text-slate-600">
-          <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sage-700 text-orange-200 font-black text-[10px]">
-            EC
-          </span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.svg"
+            alt="EventsCity"
+            className="h-6 w-6 rounded-md object-contain bg-white border border-orange-200 p-0.5"
+          />
           <span className="font-bold text-slate-700">Powered by EventsCity</span>
         </div>
       </footer>
@@ -29,9 +32,12 @@ export function SiteFooter() {
       <div className="w-full grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 pb-10 border-b border-orange-100">
         <div className="space-y-3">
           <div className="flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sage-700 text-orange-200 font-black text-xs">
-              EC
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.svg"
+              alt="EventsCity"
+              className="h-9 w-9 rounded-xl object-contain bg-white border border-orange-200 p-0.5"
+            />
             <div>
               <div className="font-black text-slate-900 text-base leading-none">EventsCity</div>
               <div className="text-[11px] font-bold text-sage-700 mt-0.5">

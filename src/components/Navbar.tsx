@@ -70,9 +70,12 @@ export function Navbar({ initialUser }: { initialUser: NavUser | null }) {
       <div className="w-full px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         <div className="flex items-center gap-6 lg:gap-8">
           <Link href={user ? "/dashboard" : "/"} className="flex items-center gap-2.5 group shrink-0">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-sage-700 text-orange-200 shadow-sm group-hover:bg-sage-800 transition-colors">
-              <Zap className="w-5 h-5" />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo.svg"
+              alt="EventsCity"
+              className="h-9 w-9 rounded-xl object-contain bg-white border border-orange-200 p-0.5 shadow-sm"
+            />
             <div className="flex flex-col leading-none">
               <span className="text-lg font-black tracking-tight text-slate-900">
                 EventsCity
