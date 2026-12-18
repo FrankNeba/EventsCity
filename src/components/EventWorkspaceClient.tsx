@@ -2827,6 +2827,20 @@ export function EventWorkspaceClient({
                 className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
               />
             </div>
+            {(evIsOnline || evFormat === "VIRTUAL" || evFormat === "HYBRID" || Boolean(evOnlineUrl)) && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Online Event Link
+                </label>
+                <input
+                  type="url"
+                  value={evOnlineUrl}
+                  onChange={(e) => setEvOnlineUrl(e.target.value)}
+                  placeholder="https://meet.google.com/... (leave blank if coming soon)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
+                />
+              </div>
+            )}
             <div className="space-y-1.5">
               <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
                 Online Stream / Meeting URL

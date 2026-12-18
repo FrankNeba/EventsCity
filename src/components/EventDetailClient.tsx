@@ -540,18 +540,41 @@ export function EventDetailClient({
                 ) : (
                   <MapPin className="w-5 h-5 text-sage-700 shrink-0 mt-0.5" />
                 )}
-                <div>
+                <div className="min-w-0">
                   <div className="text-xs font-bold uppercase tracking-wider text-sage-800">
-                    {event.format === "VIRTUAL" ? "Online Access" : "Venue"}
+                    {event.isOnline || event.format === "VIRTUAL" || event.format === "HYBRID"
+                      ? "Online Access"
+                      : "Venue"}
                   </div>
                   <div className="mt-0.5 text-sm font-bold text-slate-900">
                     {event.isOnline
                       ? "Virtual Event"
                       : event.venueName || event.city || "Location TBA"}
                   </div>
-                  <div className="text-xs text-slate-600 mt-0.5">
-                    {[event.address, event.city, event.country].filter(Boolean).join(", ")}
-                  </div>
+                  {!event.isOnline && (
+                    <div className="text-xs text-slate-600 mt-0.5">
+                      {[event.address, event.city, event.country].filter(Boolean).join(", ")}
+                    </div>
+                  )}
+                  {(event.isOnline || event.format === "VIRTUAL" || event.format === "HYBRID") && (
+                    <div className="mt-2">
+                      {event.onlineUrl && /^https?:\/\//i.test(event.onlineUrl) ? (
+                        <a
+                          href={event.onlineUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          Join Online
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-lg bg-white border border-orange-200 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                          Link coming soon
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
