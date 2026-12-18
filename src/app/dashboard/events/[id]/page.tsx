@@ -38,6 +38,7 @@ export default async function EventWorkspacePage({
     campaigns,
     ambassadors,
     auditLogs,
+    linkedOrg,
   ] = await Promise.all([
     prisma.rsvp.findMany({
       where: { eventId: baseEvent.id },
@@ -77,6 +78,12 @@ export default async function EventWorkspacePage({
       take: 30,
       include: { actor: { select: { name: true, email: true } } },
     }),
+    baseEvent.organizationId
+      ? prisma.organization.findUnique({
+          where: { id: baseEvent.organizationId },
+          select: { id: true, name: true, brandColor: true, secondaryColor: true },
+        })
+      : Promise.resolve(null),
   ]);
 
   return (
@@ -119,6 +126,7 @@ export default async function EventWorkspacePage({
         registrationOpen: baseEvent.registrationOpen,
         approvalRequired: baseEvent.approvalRequired,
         waitlistEnabled: baseEvent.waitlistEnabled,
+        organization: linkedOrg,
       }}
       accessRole={access || "OWNER"}
       isSystemAdmin={user.role === "ADMIN"}

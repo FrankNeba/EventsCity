@@ -29,3 +29,43 @@ export function resolveEventBrandColors(params: {
       : params.orgSecondaryColor?.trim() || evSecondary || DEFAULT_BRAND_SECONDARY,
   };
 }
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = (hex || "").trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3}$/.test(clean)) {
+    return [
+      parseInt(clean[0] + clean[0], 16),
+      parseInt(clean[1] + clean[1], 16),
+      parseInt(clean[2] + clean[2], 16),
+    ];
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(clean)) {
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+/**
+ * Returns crisp accessible foreground text color (#ffffff or #0f172a)
+ * for any background hex color so text never blends into the background.
+ */
+export function getContrastTextColor(bgHex: string): "#ffffff" | "#0f172a" {
+  const rgb = parseHexRgb(bgHex);
+  if (!rgb) return "#ffffff";
+  const [r, g, b] = rgb.map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return luminance > 0.42 ? "#0f172a" : "#ffffff";
+}
+
+export function hexToRgba(hex: string, alpha: number): string {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return `rgba(61, 92, 61, ${alpha})`;
+  return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+}

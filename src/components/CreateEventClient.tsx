@@ -52,17 +52,23 @@ export function CreateEventClient() {
   const [organizerName, setOrganizerName] = useState("");
   const [organizerEmail, setOrganizerEmail] = useState("");
   const [organizationId, setOrganizationId] = useState("");
-  const [myOrgs, setMyOrgs] = useState<Array<{ id: string; name: string; slug: string }>>([]);
+  const [myOrgs, setMyOrgs] = useState<
+    Array<{
+      id: string;
+      name: string;
+      slug: string;
+      brandColor?: string | null;
+      secondaryColor?: string | null;
+    }>
+  >([]);
 
   useEffect(() => {
     const orgParam = new URLSearchParams(window.location.search).get("orgId");
-    if (orgParam) {
-      setOrganizationId(orgParam);
-    }
     fetch("/api/organizations")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.organizations) setMyOrgs(d.organizations);
+        if (orgParam) setOrganizationId(orgParam);
       })
       .catch(() => {});
   }, []);
@@ -543,6 +549,32 @@ export function CreateEventClient() {
                   Event Brand Colors (Used on Public Event Page)
                 </label>
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {(() => {
+                    const selectedOrg = myOrgs.find((o) => o.id === organizationId);
+                    if (!selectedOrg) return null;
+                    const orgPrimary = selectedOrg.brandColor || "#3d5c3d";
+                    const orgSecondary = selectedOrg.secondaryColor || "#fed7aa";
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAccentColor(orgPrimary);
+                          setSecondaryColor(orgSecondary);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 cursor-pointer"
+                      >
+                        <span
+                          className="h-3 w-3 rounded-full border border-white/60"
+                          style={{ backgroundColor: orgPrimary }}
+                        />
+                        <span
+                          className="h-3 w-3 rounded-full border border-white/60"
+                          style={{ backgroundColor: orgSecondary }}
+                        />
+                        Organization Brand
+                      </button>
+                    );
+                  })()}
                   {[
                     { name: "Sage & Peach", p: "#3d5c3d", s: "#fed7aa" },
                     { name: "Ocean & Sky", p: "#0f766e", s: "#bae6fd" },

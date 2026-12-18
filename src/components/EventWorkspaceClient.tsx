@@ -193,6 +193,12 @@ export function EventWorkspaceClient({
     registrationOpen: boolean;
     approvalRequired?: boolean;
     waitlistEnabled?: boolean;
+    organization?: {
+      id: string;
+      name: string;
+      brandColor?: string | null;
+      secondaryColor?: string | null;
+    } | null;
   };
   accessRole: string;
   isSystemAdmin?: boolean;
@@ -2643,16 +2649,6 @@ export function EventWorkspaceClient({
                   : "Update event title, schedule, venue, capacity, registration rules, and organizer info even after publishing."}
               </p>
             </div>
-            {!isCheckInOnly && (
-              <button
-                type="submit"
-                disabled={savingDetails}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm cursor-pointer disabled:opacity-60"
-              >
-                <Save className="w-4 h-4" />
-                {savingDetails ? "Saving..." : "Save Event Details"}
-              </button>
-            )}
           </div>
 
           <fieldset disabled={isCheckInOnly} className="space-y-6 disabled:opacity-90">
@@ -2951,9 +2947,31 @@ export function EventWorkspaceClient({
               />
             </div>
             <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Primary Brand Color (Hex)
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Primary Brand Color (Hex)
+                </label>
+                {event.organization && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEvAccentColor(event.organization?.brandColor || "#3d5c3d");
+                      setEvSecondaryColor(event.organization?.secondaryColor || "#fed7aa");
+                    }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 cursor-pointer"
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full border border-white/60"
+                      style={{ backgroundColor: event.organization.brandColor || "#3d5c3d" }}
+                    />
+                    <span
+                      className="h-2.5 w-2.5 rounded-full border border-white/60"
+                      style={{ backgroundColor: event.organization.secondaryColor || "#fed7aa" }}
+                    />
+                    Organization Brand
+                  </button>
+                )}
+              </div>
               <div className="flex items-center gap-2 rounded-xl border border-orange-200 bg-orange-50/40 px-3 py-1.5">
                 <input
                   type="color"
@@ -3031,6 +3049,19 @@ export function EventWorkspaceClient({
             </label>
           </div>
           </fieldset>
+
+          {!isCheckInOnly && (
+            <div className="pt-4 border-t border-orange-100 flex justify-end">
+              <button
+                type="submit"
+                disabled={savingDetails}
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-black shadow-sm cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-4 h-4" />
+                {savingDetails ? "Saving..." : "Save Event Details"}
+              </button>
+            </div>
+          )}
         </form>
       )}
 

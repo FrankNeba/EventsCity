@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toPng } from "html-to-image";
 import QRCode from "qrcode";
-import { resolveEventBrandColors } from "@/lib/brand-colors";
+import { getContrastTextColor, hexToRgba, resolveEventBrandColors } from "@/lib/brand-colors";
 import {
   ArrowLeft,
   Bookmark,
@@ -180,6 +180,11 @@ export function EventDetailClient({
     orgAccentColor: event.organization?.brandColor,
     orgSecondaryColor: event.organization?.secondaryColor,
   });
+  const primaryText = getContrastTextColor(brandPrimary);
+  const secondaryText = getContrastTextColor(brandSecondary);
+  const brandTintBg = hexToRgba(brandPrimary, 0.07);
+  const brandTintBorder = hexToRgba(brandPrimary, 0.24);
+  const secondaryTintBg = hexToRgba(brandSecondary, 0.22);
   const flyerRef = useRef<HTMLDivElement>(null);
   const [rsvpCount, setRsvpCount] = useState(event._count.rsvps);
   const [sharesCount, setSharesCount] = useState(event.sharesCount);
@@ -395,8 +400,8 @@ export function EventDetailClient({
           {event.campaigns[0] && (
             <Link
               href={`/c/${event.campaigns[0].slug}`}
-              style={{ backgroundColor: brandSecondary }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-slate-950 text-sm font-black shadow-sm transition-opacity hover:opacity-90"
+              style={{ backgroundColor: brandSecondary, color: secondaryText }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-black shadow-sm transition-opacity hover:opacity-90"
             >
               <Megaphone className="w-4 h-4" />
               I Will Be There Flyer
@@ -404,9 +409,14 @@ export function EventDetailClient({
           )}
           <button
             onClick={handleBookmark}
+            style={
+              bookmarked
+                ? { backgroundColor: brandPrimary, borderColor: brandPrimary, color: primaryText }
+                : undefined
+            }
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-sm font-bold transition-colors cursor-pointer ${
               bookmarked
-                ? "bg-sage-700 border-sage-700 text-white"
+                ? ""
                 : "bg-white border-orange-200 text-slate-700 hover:bg-orange-50"
             }`}
           >
@@ -416,8 +426,8 @@ export function EventDetailClient({
           <button
             onClick={handleExportPng}
             disabled={exporting}
-            style={{ backgroundColor: brandPrimary }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-white text-sm font-bold shadow-sm transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-60"
+            style={{ backgroundColor: brandPrimary, color: primaryText }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold shadow-sm transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-60"
           >
             <Download className="w-4 h-4" />
             {exporting ? "Exporting..." : "Download Flyer PNG"}
@@ -475,7 +485,8 @@ export function EventDetailClient({
                   </button>
                   <button
                     onClick={handleNativeShare}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold cursor-pointer"
+                    style={{ backgroundColor: brandPrimary, color: primaryText }}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer hover:opacity-90 transition-opacity"
                   >
                     <Share2 className="w-3.5 h-3.5" />
                     Share
@@ -491,7 +502,10 @@ export function EventDetailClient({
           {/* Header & Description Card */}
           <div className="rounded-3xl bg-white border border-orange-200 p-6 sm:p-8 shadow-sm space-y-6">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-sage-700 text-white px-3.5 py-1 text-xs font-bold uppercase tracking-wider">
+              <span
+                style={{ backgroundColor: brandPrimary, color: primaryText }}
+                className="rounded-full px-3.5 py-1 text-xs font-bold uppercase tracking-wider"
+              >
                 {event.category}
               </span>
               <span className="rounded-full bg-cyan-100 text-cyan-900 border border-cyan-300 px-3 py-1 text-xs font-bold uppercase">
@@ -517,8 +531,11 @@ export function EventDetailClient({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <div className="rounded-2xl bg-orange-50 border border-orange-200 p-4 flex items-start gap-3">
-                <Calendar className="w-5 h-5 text-sage-700 shrink-0 mt-0.5" />
+              <div
+                style={{ backgroundColor: brandTintBg, borderColor: brandTintBorder }}
+                className="rounded-2xl border p-4 flex items-start gap-3"
+              >
+                <Calendar className="w-5 h-5 shrink-0 mt-0.5" style={{ color: brandPrimary }} />
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-sage-800">
                     Date &amp; Time ({event.timezone})
@@ -534,11 +551,14 @@ export function EventDetailClient({
                 </div>
               </div>
 
-              <div className="rounded-2xl bg-orange-50 border border-orange-200 p-4 flex items-start gap-3">
+              <div
+                style={{ backgroundColor: brandTintBg, borderColor: brandTintBorder }}
+                className="rounded-2xl border p-4 flex items-start gap-3"
+              >
                 {event.isOnline ? (
-                  <Globe className="w-5 h-5 text-sage-700 shrink-0 mt-0.5" />
+                  <Globe className="w-5 h-5 shrink-0 mt-0.5" style={{ color: brandPrimary }} />
                 ) : (
-                  <MapPin className="w-5 h-5 text-sage-700 shrink-0 mt-0.5" />
+                  <MapPin className="w-5 h-5 shrink-0 mt-0.5" style={{ color: brandPrimary }} />
                 )}
                 <div className="min-w-0">
                   <div className="text-xs font-bold uppercase tracking-wider text-sage-800">
@@ -563,7 +583,8 @@ export function EventDetailClient({
                           href={event.onlineUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sage-700 hover:bg-sage-800 text-white text-xs font-bold transition-colors"
+                          style={{ backgroundColor: brandPrimary, color: primaryText }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-opacity hover:opacity-90"
                         >
                           <ExternalLink className="w-3.5 h-3.5" />
                           Join Online
@@ -587,9 +608,15 @@ export function EventDetailClient({
             </div>
 
             {/* Organizer Card */}
-            <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div
+              style={{ backgroundColor: secondaryTintBg, borderColor: brandTintBorder }}
+              className="rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            >
               <div className="flex items-center gap-3">
-                <div className="h-11 w-11 rounded-xl bg-sage-700 text-white flex items-center justify-center font-black text-base">
+                <div
+                  style={{ backgroundColor: brandPrimary, color: primaryText }}
+                  className="h-11 w-11 rounded-xl flex items-center justify-center font-black text-base"
+                >
                   {event.organizerName.slice(0, 2).toUpperCase()}
                 </div>
                 <div>
@@ -634,22 +661,29 @@ export function EventDetailClient({
 
           {/* Active Campaigns Section */}
           {event.campaigns.length > 0 && (
-            <div className="rounded-3xl bg-sage-700 text-white p-6 sm:p-8 shadow-sm space-y-4">
+            <div
+              style={{ backgroundColor: brandPrimary, color: primaryText }}
+              className="rounded-3xl p-6 sm:p-8 shadow-sm space-y-4"
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <span className="inline-block rounded-full bg-orange-300 text-slate-950 px-3 py-0.5 text-xs font-black uppercase tracking-wider">
+                  <span
+                    style={{ backgroundColor: brandSecondary, color: secondaryText }}
+                    className="inline-block rounded-full px-3 py-0.5 text-xs font-black uppercase tracking-wider"
+                  >
                     Participant Campaign
                   </span>
                   <h2 className="mt-2 text-2xl font-black">
                     {event.campaigns[0].headline} — Create Your Attendee Flyer
                   </h2>
-                  <p className="text-sm text-orange-100 mt-1">
+                  <p className="text-sm opacity-90 mt-1">
                     Add your photo and name in your browser and download your personalized flyer. Photos are never saved.
                   </p>
                 </div>
                 <Link
                   href={`/c/${event.campaigns[0].slug}`}
-                  className="shrink-0 inline-flex items-center gap-2 px-6 py-3.5 rounded-xl bg-orange-300 hover:bg-orange-200 text-slate-950 font-black text-sm shadow-sm transition-colors"
+                  style={{ backgroundColor: brandSecondary, color: secondaryText }}
+                  className="shrink-0 inline-flex items-center gap-2 px-6 py-3.5 rounded-xl font-black text-sm shadow-sm transition-opacity hover:opacity-90"
                 >
                   <Megaphone className="w-4 h-4" />
                   Open Generator
@@ -808,10 +842,10 @@ export function EventDetailClient({
                 </p>
               </div>
               <div
-                style={{ backgroundColor: brandSecondary, borderColor: brandPrimary }}
-                className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-black text-slate-950"
+                style={{ backgroundColor: brandSecondary, borderColor: brandPrimary, color: secondaryText }}
+                className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-black"
               >
-                <Users className="w-4 h-4" style={{ color: brandPrimary }} />
+                <Users className="w-4 h-4" style={{ color: secondaryText }} />
                 {rsvpCount} {event.capacity ? `/ ${event.capacity}` : ""} already registered
               </div>
             </div>
@@ -997,7 +1031,8 @@ export function EventDetailClient({
                               onChange={(e) =>
                                 setCustomAnswers({ ...customAnswers, [field.fieldKey]: e.target.checked })
                               }
-                              className="h-4 w-4 accent-sage-600"
+                              style={{ accentColor: brandPrimary }}
+                              className="h-4 w-4"
                             />
                             <span>Yes</span>
                           </label>
@@ -1031,7 +1066,10 @@ export function EventDetailClient({
                 </div>
 
                 {!event.isFree && event.ticketPrice > 0 && (
-                  <div className="rounded-2xl border-2 border-sage-600 bg-orange-50/70 p-4 space-y-3">
+                  <div
+                    style={{ backgroundColor: brandTintBg, borderColor: brandPrimary }}
+                    className="rounded-2xl border-2 p-4 space-y-3"
+                  >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <div className="text-xs font-black uppercase tracking-wider text-sage-800">
@@ -1068,7 +1106,8 @@ export function EventDetailClient({
                     required
                     checked={consentGiven}
                     onChange={(e) => setConsentGiven(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 accent-sage-600"
+                    style={{ accentColor: brandPrimary }}
+                    className="mt-0.5 h-4 w-4"
                   />
                   <span>
                     I consent to sharing my registration details with {event.organizerName} for
@@ -1079,8 +1118,8 @@ export function EventDetailClient({
                 <button
                   type="submit"
                   disabled={rsvpSubmitting}
-                  style={{ backgroundColor: brandPrimary }}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl text-white font-black text-sm shadow-sm transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-60"
+                  style={{ backgroundColor: brandPrimary, color: primaryText }}
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl font-black text-sm shadow-sm transition-opacity hover:opacity-90 cursor-pointer disabled:opacity-60"
                 >
                   {rsvpSubmitting ? (
                     <>
