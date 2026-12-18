@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { toPng } from "html-to-image";
+import { renderIWillBeTherePngBlob } from "@/lib/export-iwbt-canvas";
 import {
   ArrowLeft,
   Calendar,
@@ -187,28 +187,34 @@ export function IWillBeThereClient({ campaign, event }: CampaignProps) {
   }
 
   async function handleGenerateAndDownload() {
-    if (!flyerRef.current) return;
     setExporting(true);
     setNotice("");
     try {
-      const dataUrl = await toPng(flyerRef.current, {
-        width: tpl.width,
-        height: tpl.height,
-        pixelRatio: Math.max(tpl.width, tpl.height) > 1600 ? 1 : 2,
-        cacheBust: true,
-        style: {
-          transform: "scale(1)",
-          transformOrigin: "top left",
-        },
+      const pngBlob = await renderIWillBeTherePngBlob({
+        tpl,
+        headline: campaign.headline,
+        eventTitle: event.title,
+        eventCategory: event.category,
+        formattedDate,
+        locationLabel,
+        participantName,
+        photoDataUrl,
+        zoom,
+        offsetX,
+        offsetY,
       });
 
+      const blobUrl = URL.createObjectURL(pngBlob);
       const link = document.createElement("a");
       const safeName = (participantName || "attendee")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-");
       link.download = `${event.slug}-${safeName}-i-will-be-there.png`;
-      link.href = dataUrl;
+      link.href = blobUrl;
+      document.body.appendChild(link);
       link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
 
       if (!generatedOnce) {
         setGeneratedOnce(true);
