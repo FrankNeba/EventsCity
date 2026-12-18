@@ -3,8 +3,10 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
-import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { getEventWithAccess, recordAuditLog } from "@/lib/permissions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
+import { getCanonicalOrigin } from "@/lib/security";
+import { sendWithdrawalRequestAdminEmail } from "@/lib/email";
 
 const withdrawalSchema = z.object({
   amount: z.number().positive("Withdrawal amount must be greater than 0").max(100_000_000),
@@ -62,7 +64,7 @@ export async function GET(
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
-    if (!canManageEvent(access)) {
+    if (access !== "OWNER" && access !== "ADMIN") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -100,7 +102,7 @@ export async function POST(
     if (!event) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
-    if (!canManageEvent(access)) {
+    if (access !== "OWNER" && access !== "ADMIN") {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
@@ -136,6 +138,9 @@ export async function POST(
           momoName,
           provider,
           status: "PENDING",
+          requestedById: user.id,
+          requestedByName: user.name || null,
+          requestedByEmail: user.email,
         },
       });
 
@@ -162,6 +167,38 @@ export async function POST(
       action: "WITHDRAWAL_REQUESTED",
       target: `${amount} ${event.currency} -> ${momoNumber} (${momoName})`,
     });
+
+    try {
+      const admins = await prisma.user.findMany({
+        where: { role: "ADMIN" },
+        select: { email: true },
+      });
+      const recipientSet = new Set<string>(
+        admins.map((a) => a.email.trim()).filter(Boolean)
+      );
+      if (process.env.ADMIN_EMAIL?.trim()) {
+        recipientSet.add(process.env.ADMIN_EMAIL.trim());
+      }
+      const adminUrl = `${getCanonicalOrigin(req)}/admin?tab=withdrawals`;
+      await Promise.all(
+        Array.from(recipientSet).map((to) =>
+          sendWithdrawalRequestAdminEmail({
+            to,
+            eventTitle: event.title,
+            amount,
+            currency: event.currency,
+            provider,
+            momoNumber,
+            momoName,
+            requesterName: user.name || user.email,
+            requesterEmail: user.email,
+            adminUrl,
+          })
+        )
+      );
+    } catch (emailError) {
+      console.error("Failed to send admin withdrawal notification email:", emailError);
+    }
 
     return NextResponse.json(
       { withdrawal: txResult.withdrawal, currency: event.currency, ...txResult.updatedBalance },

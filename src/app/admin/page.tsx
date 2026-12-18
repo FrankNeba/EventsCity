@@ -58,10 +58,16 @@ async function loadAdminDashboardData() {
         features: true,
       },
     }),
+    prisma.eventWithdrawal.count({ where: { status: "PENDING" } }),
   ]);
 }
 
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ tab?: string }>;
+}) {
+  const sp = searchParams ? await searchParams : undefined;
   const user = await getSessionUser();
   if (!user || user.role !== "ADMIN") {
     redirect("/dashboard");
@@ -83,12 +89,14 @@ export default async function AdminPage() {
     countries30dRows,
     recentLogs,
     pricingPlans,
+    pendingWithdrawalsCount,
   ] = await loadAdminDashboardData();
 
   return (
     <AdminDashboardClient
       currentAdminId={user.id}
       currentAdminName={user.name}
+      initialTab={sp?.tab === "withdrawals" ? "withdrawals" : "analytics"}
       initialStats={{
         usersCount,
         verifiedUsersCount,
@@ -105,6 +113,7 @@ export default async function AdminPage() {
         visitsAllTimeCount,
         uniqueVisitors30d: Number(countries30dRows[0]?.unique_visitors || 0),
         countries30d: Number(countries30dRows[0]?.countries || 0),
+        pendingWithdrawalsCount,
       }}
       initialAuditLogs={recentLogs.map((l) => ({
         id: l.id,

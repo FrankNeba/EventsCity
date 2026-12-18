@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
       visitsAllTimeCount,
       countries30dRows,
       recentAuditLogs,
+      pendingWithdrawalsCount,
     ] = await Promise.all([
       prisma.user.count(),
       prisma.user.count({ where: { emailVerified: true } }),
@@ -61,6 +62,7 @@ export async function GET(req: NextRequest) {
           event: { select: { id: true, title: true, slug: true } },
         },
       }),
+      prisma.eventWithdrawal.count({ where: { status: "PENDING" } }),
     ]);
 
     return NextResponse.json({
@@ -80,6 +82,7 @@ export async function GET(req: NextRequest) {
         visitsAllTimeCount,
         uniqueVisitors30d: Number(countries30dRows[0]?.unique_visitors || 0),
         countries30d: Number(countries30dRows[0]?.countries || 0),
+        pendingWithdrawalsCount,
       },
       recentAuditLogs,
     });

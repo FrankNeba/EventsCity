@@ -207,34 +207,54 @@ export function EventWorkspaceClient({
   initialAuditLogs: AuditRow[];
 }) {
   const router = useRouter();
-  const validInitialTab =
-    initialTab === "flyer" ||
-    initialTab === "attendees" ||
-    initialTab === "checkin" ||
-    initialTab === "campaigns" ||
-    initialTab === "ambassadors" ||
-    initialTab === "content" ||
-    initialTab === "details" ||
-    initialTab === "balance" ||
-    initialTab === "team" ||
-    initialTab === "analytics"
-      ? initialTab
-      : accessRole === "CHECKIN_STAFF"
-      ? "checkin"
-      : "attendees";
+  const isOrganizer = accessRole === "OWNER" || accessRole === "ADMIN";
+  const isCheckInOnly = accessRole === "CHECKIN_STAFF";
+  const isPaidEvent = !event.isFree && Number(event.ticketPrice) > 0;
 
-  const [tab, setTab] = useState<
+  type WorkspaceTab =
+    | "details"
     | "flyer"
+    | "iwbt"
+    | "campaigns"
+    | "speakers"
+    | "schedule"
+    | "sponsors"
+    | "form"
     | "attendees"
     | "checkin"
-    | "campaigns"
-    | "ambassadors"
-    | "content"
-    | "details"
     | "balance"
-    | "team"
     | "analytics"
-  >(validInitialTab);
+    | "audit"
+    | "team";
+
+  const requestedTab = initialTab as WorkspaceTab | undefined;
+  const checkInAllowedTabs: WorkspaceTab[] = ["details", "attendees", "checkin"];
+  const allAllowedTabs: WorkspaceTab[] = [
+    "details",
+    "flyer",
+    "iwbt",
+    "campaigns",
+    "speakers",
+    "schedule",
+    "sponsors",
+    "form",
+    "attendees",
+    "checkin",
+    ...(isOrganizer && isPaidEvent ? (["balance"] as WorkspaceTab[]) : []),
+    "analytics",
+    "audit",
+    ...(isOrganizer ? (["team"] as WorkspaceTab[]) : []),
+  ];
+
+  const validInitialTab: WorkspaceTab = isCheckInOnly
+    ? requestedTab && checkInAllowedTabs.includes(requestedTab)
+      ? requestedTab
+      : "checkin"
+    : requestedTab && allAllowedTabs.includes(requestedTab)
+    ? requestedTab
+    : "details";
+
+  const [tab, setTab] = useState<WorkspaceTab>(validInitialTab);
 
   // Flyer Studio state (created after creating event)
   const [flyerMode, setFlyerMode] = useState<"editor" | "upload">(
@@ -412,7 +432,6 @@ export function EventWorkspaceClient({
   const [evRegOpen, setEvRegOpen] = useState(event.registrationOpen);
 
   // Organizer Balance & MoMo Withdrawal state
-  const isOrganizer = accessRole === "OWNER" || accessRole === "ADMIN";
   const [balanceData, setBalanceData] = useState<{
     grossCollected?: number;
     platformFee?: number;
@@ -428,6 +447,8 @@ export function EventWorkspaceClient({
       momoName: string;
       provider: string;
       status: string;
+      adminNote?: string | null;
+      processedAt?: string | null;
       createdAt: string;
     }>;
   } | null>(null);
@@ -458,19 +479,21 @@ export function EventWorkspaceClient({
 
   useEffect(() => {
     if (!isOrganizer) return;
-    fetch(`/api/events/${event.id}/withdrawals`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (d) setBalanceData(d);
-      })
-      .catch(() => {});
+    if (isPaidEvent) {
+      fetch(`/api/events/${event.id}/withdrawals`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d) setBalanceData(d);
+        })
+        .catch(() => {});
+    }
     fetch(`/api/events/${event.id}/invites`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.invites) setEventInvites(d.invites);
       })
       .catch(() => {});
-  }, [event.id, isOrganizer]);
+  }, [event.id, isOrganizer, isPaidEvent]);
   const [evApprovalReq, setEvApprovalReq] = useState(Boolean(event.approvalRequired));
   const [evWaitlist, setEvWaitlist] = useState(Boolean(event.waitlistEnabled));
   const [evOrgName, setEvOrgName] = useState(event.organizerName);
@@ -879,40 +902,36 @@ export function EventWorkspaceClient({
     }
   }
 
-  const tabs = (
-    accessRole === "CHECKIN_STAFF"
-      ? [{ id: "checkin" as const, label: `Door Check-In (${checkedInCount})`, icon: QrCode }]
-      : [
-          { id: "attendees" as const, label: `Registered Users (${rsvps.length})`, icon: Users },
-          { id: "flyer" as const, label: "Flyer Studio", icon: Palette },
-          { id: "checkin" as const, label: `Door Check-In (${checkedInCount})`, icon: QrCode },
-          { id: "campaigns" as const, label: `Promotion & Campaigns (${campaigns.length})`, icon: Megaphone },
-          { id: "ambassadors" as const, label: `Ambassadors (${ambassadors.length})`, icon: Calendar },
-          { id: "content" as const, label: "Speakers, Sessions, Sponsors & Fields", icon: Layers },
-          { id: "details" as const, label: "Event Details", icon: Settings },
-          ...(isOrganizer
-            ? [
-                { id: "balance" as const, label: "Balance & Withdraw", icon: Wallet },
-                { id: "team" as const, label: `Team & Invites (${eventInvites.length})`, icon: UserPlus },
-              ]
-            : []),
-          { id: "analytics" as const, label: "Analytics & Audit", icon: BarChart3 },
-        ]
-  ) as ReadonlyArray<{
-    id:
-      | "flyer"
-      | "attendees"
-      | "checkin"
-      | "campaigns"
-      | "ambassadors"
-      | "content"
-      | "details"
-      | "balance"
-      | "team"
-      | "analytics";
+  const tabs: ReadonlyArray<{
+    id: WorkspaceTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-  }>;
+  }> = isCheckInOnly
+    ? [
+        { id: "details", label: "Details", icon: Settings },
+        { id: "attendees", label: `Registered (${rsvps.length})`, icon: Users },
+        { id: "checkin", label: `Check-Ins (${checkedInCount})`, icon: QrCode },
+      ]
+    : [
+        { id: "details", label: "Details", icon: Settings },
+        { id: "flyer", label: "Flyer Studio", icon: Palette },
+        { id: "iwbt", label: "I'll Be There", icon: Palette },
+        { id: "campaigns", label: `Campaigns (${campaigns.length})`, icon: Megaphone },
+        { id: "speakers", label: `Speakers (${speakers.length})`, icon: Users },
+        { id: "schedule", label: `Schedule (${sessions.length})`, icon: Calendar },
+        { id: "sponsors", label: `Sponsors (${sponsors.length})`, icon: Layers },
+        { id: "form", label: `Reg Form (${fields.length})`, icon: Layers },
+        { id: "attendees", label: `Registered (${rsvps.length})`, icon: Users },
+        { id: "checkin", label: `Check-Ins (${checkedInCount})`, icon: QrCode },
+        ...(isOrganizer && !evIsFree && Number(evTicketPrice) > 0
+          ? [{ id: "balance" as const, label: "Balance", icon: Wallet }]
+          : []),
+        { id: "analytics", label: "Analytics", icon: BarChart3 },
+        { id: "audit", label: "Audit", icon: Settings },
+        ...(isOrganizer
+          ? [{ id: "team" as const, label: `Team (${eventInvites.length})`, icon: UserPlus }]
+          : []),
+      ];
 
   return (
     <div className="w-full px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
@@ -967,32 +986,36 @@ export function EventWorkspaceClient({
               </button>
             </div>
           )}
-          {eventStatus === "DRAFT" ? (
-            <button
-              type="button"
-              onClick={() => handleTogglePublish("PUBLISHED")}
-              disabled={publishingEvent}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-orange-300 hover:bg-orange-400 text-slate-950 text-xs font-black shadow-sm transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {publishingEvent ? "Publishing..." : "Publish Event"}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => handleTogglePublish("DRAFT")}
-              disabled={publishingEvent}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-50 border border-orange-200 text-slate-800 text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer disabled:opacity-60"
-            >
-              Unpublish (Draft)
-            </button>
+          {!isCheckInOnly && (
+            <>
+              {eventStatus === "DRAFT" ? (
+                <button
+                  type="button"
+                  onClick={() => handleTogglePublish("PUBLISHED")}
+                  disabled={publishingEvent}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-orange-300 hover:bg-orange-400 text-slate-950 text-xs font-black shadow-sm transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {publishingEvent ? "Publishing..." : "Publish Event"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleTogglePublish("DRAFT")}
+                  disabled={publishingEvent}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-50 border border-orange-200 text-slate-800 text-xs font-bold hover:bg-orange-100 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  Unpublish (Draft)
+                </button>
+              )}
+              <a
+                href={`/api/events/${event.id}/export`}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sage-600 hover:bg-sage-700 text-white text-xs font-black shadow-sm transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                Export CSV
+              </a>
+            </>
           )}
-          <a
-            href={`/api/events/${event.id}/export`}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sage-600 hover:bg-sage-700 text-white text-xs font-black shadow-sm transition-colors"
-          >
-            <Download className="w-4 h-4" />
-            Export CSV
-          </a>
           <CopyLinkButton
             kind="event"
             slug={event.slug}
@@ -1225,18 +1248,20 @@ export function EventWorkspaceClient({
                     </td>
                     <td className="py-3">
                       <div className="flex items-center gap-2">
-                        <select
-                          value={r.status}
-                          onChange={(e) => handleRsvpStatus(r.id, e.target.value)}
-                          className="px-2.5 py-1.5 rounded-lg border border-orange-200 bg-white text-xs font-bold text-slate-800 cursor-pointer"
-                        >
-                          <option value="CONFIRMED">Confirmed</option>
-                          <option value="APPROVED">Approved</option>
-                          <option value="PENDING">Pending</option>
-                          <option value="WAITLISTED">Waitlisted</option>
-                          <option value="REJECTED">Rejected</option>
-                          <option value="CANCELLED">Cancelled</option>
-                        </select>
+                        {!isCheckInOnly && (
+                          <select
+                            value={r.status}
+                            onChange={(e) => handleRsvpStatus(r.id, e.target.value)}
+                            className="px-2.5 py-1.5 rounded-lg border border-orange-200 bg-white text-xs font-bold text-slate-800 cursor-pointer"
+                          >
+                            <option value="CONFIRMED">Confirmed</option>
+                            <option value="APPROVED">Approved</option>
+                            <option value="PENDING">Pending</option>
+                            <option value="WAITLISTED">Waitlisted</option>
+                            <option value="REJECTED">Rejected</option>
+                            <option value="CANCELLED">Cancelled</option>
+                          </select>
+                        )}
                         <button
                           type="button"
                           onClick={() => setSelectedRsvp(r)}
@@ -1436,6 +1461,98 @@ export function EventWorkspaceClient({
         </div>
       )}
 
+      {/* TAB: I'LL BE THERE FLYER DESIGNER */}
+      {tab === "iwbt" && !isCheckInOnly && (() => {
+        const iwbtCampaign =
+          campaigns.find((c) => c.type === "I_WILL_BE_THERE") || campaigns[0] || null;
+        if (!iwbtCampaign) {
+          return (
+            <div className="rounded-2xl bg-white border border-orange-200 p-8 shadow-sm text-center space-y-4">
+              <h2 className="text-xl font-black text-slate-900">I&apos;ll Be There Flyer</h2>
+              <p className="text-sm text-slate-600 max-w-lg mx-auto">
+                Let attendees generate their own personalized &ldquo;I Will Be There&rdquo; flyer with their photo and name to share on social media.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await fetch("/api/campaigns", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      eventId: event.id,
+                      type: "I_WILL_BE_THERE",
+                      title: `${event.title} — I Will Be There`,
+                      headline: "I WILL BE THERE!",
+                    }),
+                  });
+                  if (res.ok) {
+                    const d = await res.json();
+                    if (d.campaign) {
+                      setCampaigns((prev) => [d.campaign, ...prev]);
+                      setEditingCampaignId(d.campaign.id);
+                    }
+                    router.refresh();
+                  }
+                }}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-black cursor-pointer"
+              >
+                Create &ldquo;I&apos;ll Be There&rdquo; Flyer
+              </button>
+            </div>
+          );
+        }
+        const parsedTpl = iWillBeThereTemplateSchema.safeParse(iwbtCampaign.templateDesignJson);
+        const initialTpl = parsedTpl.success
+          ? parsedTpl.data
+          : createDefaultIWillBeThereTemplate(iwbtCampaign.headline);
+        return (
+          <div className="space-y-4">
+            <div className="rounded-2xl bg-white border border-orange-200 p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">{iwbtCampaign.title}</h2>
+                <p className="text-xs text-slate-500">
+                  {iwbtCampaign.generationsCount} attendee flyers generated • Share link{" "}
+                  <span className="font-mono text-sage-800">/c/{iwbtCampaign.slug}</span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    navigator.clipboard.writeText(`${window.location.origin}/c/${iwbtCampaign.slug}`)
+                  }
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-orange-200 text-xs font-bold text-slate-800 hover:bg-orange-50 cursor-pointer"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy Link
+                </button>
+                <Link
+                  href={`/c/${iwbtCampaign.slug}`}
+                  target="_blank"
+                  className="px-3.5 py-2 rounded-xl bg-orange-300 text-slate-950 text-xs font-black hover:bg-orange-400"
+                >
+                  Open Public Page
+                </Link>
+              </div>
+            </div>
+            <CampaignDesigner
+              key={iwbtCampaign.id}
+              campaignId={iwbtCampaign.id}
+              eventTitle={event.title}
+              initialTemplate={initialTpl}
+              onSaved={(savedTpl) => {
+                setCampaigns((prev) =>
+                  prev.map((x) =>
+                    x.id === iwbtCampaign.id ? { ...x, templateDesignJson: savedTpl } : x
+                  )
+                );
+                router.refresh();
+              }}
+            />
+          </div>
+        );
+      })()}
+
       {/* TAB 3: CAMPAIGNS & PROMOTION CALENDAR */}
       {tab === "campaigns" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1615,12 +1732,8 @@ export function EventWorkspaceClient({
               ))}
             </div>
           </div>
-        </div>
-      )}
 
-      {/* TAB 4: AMBASSADORS */}
-      {tab === "ambassadors" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
           <form
             onSubmit={handleAddAmbassador}
             className="lg:col-span-5 rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4"
@@ -1689,12 +1802,13 @@ export function EventWorkspaceClient({
               <p className="text-sm text-slate-500">No ambassadors added yet.</p>
             )}
           </div>
+          </div>
         </div>
       )}
 
-      {/* TAB 5: CONTENT & FORM BUILDER */}
-      {tab === "content" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* TAB: SPEAKERS */}
+      {tab === "speakers" && !isCheckInOnly && (
+        <div className="max-w-3xl">
           {/* Speakers CRUD */}
           <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -1905,7 +2019,12 @@ export function EventWorkspaceClient({
               ))}
             </div>
           </div>
+        </div>
+      )}
 
+      {/* TAB: SCHEDULE */}
+      {tab === "schedule" && !isCheckInOnly && (
+        <div className="max-w-3xl">
           {/* Programme Sessions CRUD */}
           <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -2125,7 +2244,12 @@ export function EventWorkspaceClient({
               ))}
             </div>
           </div>
+        </div>
+      )}
 
+      {/* TAB: SPONSORS */}
+      {tab === "sponsors" && !isCheckInOnly && (
+        <div className="max-w-3xl">
           {/* Sponsors CRUD */}
           <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -2302,7 +2426,12 @@ export function EventWorkspaceClient({
               ))}
             </div>
           </div>
+        </div>
+      )}
 
+      {/* TAB: REGISTRATION FORM & ANNOUNCEMENTS */}
+      {tab === "form" && !isCheckInOnly && (
+        <div className="max-w-3xl">
           {/* Custom Registration Fields CRUD & Announcements */}
           <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -2497,7 +2626,7 @@ export function EventWorkspaceClient({
         </div>
       )}
 
-      {/* TAB 6: EVENT DETAILS CRUD (WORKS AFTER PUBLISHING) */}
+      {/* TAB: EVENT DETAILS CRUD */}
       {tab === "details" && (
         <form
           onSubmit={handleSaveEventDetails}
@@ -2505,20 +2634,28 @@ export function EventWorkspaceClient({
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-black text-slate-900">Edit Event Details</h2>
+              <h2 className="text-xl font-black text-slate-900">
+                {isCheckInOnly ? "Event Details (Read-Only)" : "Edit Event Details"}
+              </h2>
               <p className="text-xs text-slate-500">
-                Update event title, schedule, venue, capacity, registration rules, and organizer info even after publishing.
+                {isCheckInOnly
+                  ? "View-only access: Check-in staff can inspect event details, schedule, and venue but cannot edit them."
+                  : "Update event title, schedule, venue, capacity, registration rules, and organizer info even after publishing."}
               </p>
             </div>
-            <button
-              type="submit"
-              disabled={savingDetails}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm cursor-pointer disabled:opacity-60"
-            >
-              <Save className="w-4 h-4" />
-              {savingDetails ? "Saving..." : "Save Event Details"}
-            </button>
+            {!isCheckInOnly && (
+              <button
+                type="submit"
+                disabled={savingDetails}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black shadow-sm cursor-pointer disabled:opacity-60"
+              >
+                <Save className="w-4 h-4" />
+                {savingDetails ? "Saving..." : "Save Event Details"}
+              </button>
+            )}
           </div>
+
+          <fieldset disabled={isCheckInOnly} className="space-y-6 disabled:opacity-90">
 
           {detailsMsg && (
             <div className="rounded-xl border border-sage-300 bg-sage-50 px-4 py-3 text-xs font-bold text-sage-900">
@@ -2879,11 +3016,12 @@ export function EventWorkspaceClient({
               Enable Waitlist
             </label>
           </div>
+          </fieldset>
         </form>
       )}
 
-      {/* TAB 7: ORGANIZER BALANCE & MOMO WITHDRAWALS */}
-      {tab === "balance" && isOrganizer && (
+      {/* TAB: ORGANIZER BALANCE & MOMO WITHDRAWALS (PAID EVENTS + ADMINS ONLY) */}
+      {tab === "balance" && isOrganizer && !evIsFree && Number(evTicketPrice) > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-5">
             <div>
@@ -3014,24 +3152,46 @@ export function EventWorkspaceClient({
               Withdrawal History ({balanceData?.withdrawals.length ?? 0})
             </h3>
             <div className="space-y-2.5">
-              {(balanceData?.withdrawals ?? []).map((w) => (
-                <div
-                  key={w.id}
-                  className="rounded-xl border border-orange-200 bg-orange-50/50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <div className="font-black text-slate-900">
-                      {w.amount.toLocaleString()} {w.currency} • {w.provider}
+              {(balanceData?.withdrawals ?? []).map((w) => {
+                const isPending = w.status === "PENDING";
+                const isAccepted = w.status === "COMPLETED";
+                return (
+                  <div
+                    key={w.id}
+                    className="rounded-xl border border-orange-200 bg-orange-50/50 p-4 flex flex-wrap items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="font-black text-slate-900">
+                        {w.amount.toLocaleString()} {w.currency} • {w.provider}
+                      </div>
+                      <div className="text-slate-600">
+                        {w.momoName} ({w.momoNumber}) • {new Date(w.createdAt).toLocaleString()}
+                      </div>
+                      {w.adminNote && (
+                        <div className="text-[11px] text-slate-700 bg-white border border-orange-100 rounded-lg px-2.5 py-1">
+                          <strong>Admin Note:</strong> {w.adminNote}
+                        </div>
+                      )}
+                      {w.processedAt && (
+                        <div className="text-[11px] text-slate-500">
+                          Processed {new Date(w.processedAt).toLocaleString()}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-slate-600">
-                      {w.momoName} ({w.momoNumber}) • {new Date(w.createdAt).toLocaleString()}
-                    </div>
+                    <span
+                      className={`rounded-full px-3 py-1 font-bold uppercase ${
+                        isPending
+                          ? "bg-amber-100 text-amber-800 border border-amber-200"
+                          : isAccepted
+                          ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                          : "bg-rose-100 text-rose-800 border border-rose-200"
+                      }`}
+                    >
+                      {isPending ? "PENDING" : isAccepted ? "ACCEPTED / PAID" : "REJECTED"}
+                    </span>
                   </div>
-                  <span className="rounded-full bg-orange-200 text-sage-950 px-3 py-1 font-bold uppercase">
-                    {w.status}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
               {(balanceData?.withdrawals.length ?? 0) === 0 && (
                 <p className="text-sm text-slate-500">No withdrawal requests submitted yet.</p>
               )}
@@ -3158,54 +3318,55 @@ export function EventWorkspaceClient({
         </div>
       )}
 
-      {/* TAB 9: ANALYTICS & AUDIT */}
-      {tab === "analytics" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
-            <h2 className="text-lg font-black text-slate-900">Event Funnel Summary</h2>
-            <div className="space-y-3 text-sm">
-              <div className="flex justify-between p-3 rounded-xl bg-orange-50 font-bold">
-                <span>Event Page Views</span>
-                <span className="text-sage-800">{event.viewsCount}</span>
-              </div>
-              <div className="flex justify-between p-3 rounded-xl bg-orange-50 font-bold">
-                <span>Total Registrations</span>
-                <span className="text-sage-800">{rsvps.length}</span>
-              </div>
-              <div className="flex justify-between p-3 rounded-xl bg-sage-50 font-bold">
-                <span>Checked-In Attendees</span>
-                <span className="text-sage-700">{checkedInCount}</span>
-              </div>
-              <div className="flex justify-between p-3 rounded-xl bg-orange-50 font-bold">
-                <span>Campaign Flyers Generated</span>
-                <span className="text-indigo-700">
-                  {campaigns.reduce((s, c) => s + c.generationsCount, 0)}
-                </span>
-              </div>
+      {/* TAB: ANALYTICS */}
+      {tab === "analytics" && !isCheckInOnly && (
+        <div className="max-w-xl rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
+          <h2 className="text-lg font-black text-slate-900">Event Funnel Summary</h2>
+          <div className="space-y-3 text-sm">
+            <div className="flex justify-between p-3 rounded-xl bg-orange-50 font-bold">
+              <span>Event Page Views</span>
+              <span className="text-sage-800">{event.viewsCount}</span>
+            </div>
+            <div className="flex justify-between p-3 rounded-xl bg-orange-50 font-bold">
+              <span>Total Registrations</span>
+              <span className="text-sage-800">{rsvps.length}</span>
+            </div>
+            <div className="flex justify-between p-3 rounded-xl bg-sage-50 font-bold">
+              <span>Checked-In Attendees</span>
+              <span className="text-sage-700">{checkedInCount}</span>
+            </div>
+            <div className="flex justify-between p-3 rounded-xl bg-orange-50 font-bold">
+              <span>Campaign Flyers Generated</span>
+              <span className="text-indigo-700">
+                {campaigns.reduce((s, c) => s + c.generationsCount, 0)}
+              </span>
             </div>
           </div>
+        </div>
+      )}
 
-          <div className="lg:col-span-7 rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-3">
-            <h2 className="text-lg font-black text-slate-900">Security &amp; Operations Audit Log</h2>
-            <div className="space-y-2 max-h-[360px] overflow-y-auto">
-              {initialAuditLogs.map((log) => (
-                <div
-                  key={log.id}
-                  className="rounded-xl border border-orange-100 bg-orange-50/40 px-4 py-2.5 flex items-center justify-between text-xs"
-                >
-                  <div>
-                    <span className="font-mono font-bold text-sage-900">{log.action}</span>
-                    <span className="text-slate-500 ml-2">by {log.actorName}</span>
-                  </div>
-                  <span className="text-slate-400">
-                    {new Date(log.createdAt).toLocaleString()}
-                  </span>
+      {/* TAB: AUDIT */}
+      {tab === "audit" && !isCheckInOnly && (
+        <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-3">
+          <h2 className="text-lg font-black text-slate-900">Security &amp; Operations Audit Log</h2>
+          <div className="space-y-2 max-h-[480px] overflow-y-auto">
+            {initialAuditLogs.map((log) => (
+              <div
+                key={log.id}
+                className="rounded-xl border border-orange-100 bg-orange-50/40 px-4 py-2.5 flex items-center justify-between text-xs"
+              >
+                <div>
+                  <span className="font-mono font-bold text-sage-900">{log.action}</span>
+                  <span className="text-slate-500 ml-2">by {log.actorName}</span>
                 </div>
-              ))}
-              {initialAuditLogs.length === 0 && (
-                <p className="text-sm text-slate-500">No audit entries recorded yet.</p>
-              )}
-            </div>
+                <span className="text-slate-400">
+                  {new Date(log.createdAt).toLocaleString()}
+                </span>
+              </div>
+            ))}
+            {initialAuditLogs.length === 0 && (
+              <p className="text-sm text-slate-500">No audit entries recorded yet.</p>
+            )}
           </div>
         </div>
       )}

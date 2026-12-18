@@ -515,18 +515,25 @@ model PaymentTransaction {
 }
 
 model EventWithdrawal {
-  id          String     @id @default(cuid())
-  eventId     String
-  event       EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  amount      Float
-  currency    String     @default("XAF")
-  momoNumber  String
-  momoName    String
-  provider    String     @default("MTN MoMo")
-  status      String     @default("PENDING")
-  createdAt   DateTime   @default(now())
+  id               String     @id @default(cuid())
+  eventId          String
+  event            EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  amount           Float
+  currency         String     @default("XAF")
+  momoNumber       String
+  momoName         String
+  provider         String     @default("MTN MoMo")
+  status           String     @default("PENDING")
+  requestedById    String?
+  requestedByName  String?
+  requestedByEmail String?
+  adminNote        String?
+  processedById    String?
+  processedAt      DateTime?
+  createdAt        DateTime   @default(now())
 
   @@index([eventId, createdAt])
+  @@index([status, createdAt])
 }
 
 enum EventStaffRole {

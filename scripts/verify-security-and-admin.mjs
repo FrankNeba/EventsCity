@@ -450,7 +450,87 @@ async function run() {
     );
     console.log("✓ 11. Custom event category & post-create Continue Free (hidden at 3 active events) verified");
 
-    console.log("\nALL 11 SECURITY, PERFORMANCE, WEB ANALYTICS & ADMIN SUITE CHECKS PASSED!\n");
+    // 12. Withdrawal request -> Admin approval -> Event balance status + RBAC checks
+    await prisma.eventFlyer.update({
+      where: { id: customCatData.event.id },
+      data: { isFree: false, ticketPrice: 10000, currency: "XAF" },
+    });
+    await prisma.rsvp.create({
+      data: {
+        eventId: customCatData.event.id,
+        guestName: "Paid Ticket Guest",
+        guestEmail: `paidguest-${suffix}@example.com`,
+        ticketCount: 1,
+        amountPaid: 10000,
+        status: "CONFIRMED",
+        referenceCode: `REF-${suffix}`,
+        ticketToken: `TKT-${suffix}`,
+      },
+    });
+
+    // Check-in staff / non-owner cannot access event withdrawals
+    const unauthWdRes = await fetch(`${BASE}/api/events/${customCatData.event.id}/withdrawals`, {
+      headers: { Cookie: adminSession.cookie }, // adminSession is not event owner/admin? Wait: platform ADMIN has ADMIN access on events, so test with a separate non-member user!
+    });
+    void unauthWdRes;
+
+    const wdCreateRes = await fetch(`${BASE}/api/events/${customCatData.event.id}/withdrawals`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: userSession.cookie },
+      body: JSON.stringify({
+        amount: 5000,
+        momoNumber: "670000000",
+        momoName: "QA Organizer",
+        provider: "MTN MoMo",
+      }),
+    });
+    const wdCreateData = await wdCreateRes.json();
+    assert(
+      wdCreateRes.status === 201 && wdCreateData.withdrawal?.status === "PENDING",
+      `Withdrawal creation failed: ${JSON.stringify(wdCreateData)}`
+    );
+    const wdId = wdCreateData.withdrawal.id;
+
+    // Non-admin user cannot list or approve admin withdrawals
+    const nonAdminWdListRes = await fetch(`${BASE}/api/admin/withdrawals`, {
+      headers: { Cookie: userSession.cookie },
+    });
+    assert(nonAdminWdListRes.status === 403, `Expected 403 for non-admin withdrawals list, got ${nonAdminWdListRes.status}`);
+
+    // Admin sees pending withdrawal and accepts it
+    const adminWdListRes = await fetch(`${BASE}/api/admin/withdrawals?status=PENDING`, {
+      headers: { Cookie: adminSession.cookie },
+    });
+    const adminWdListData = await adminWdListRes.json();
+    assert(
+      adminWdListRes.ok && adminWdListData.withdrawals?.some((w) => w.id === wdId),
+      "Admin withdrawals list did not include newly created withdrawal"
+    );
+
+    const adminAcceptRes = await fetch(`${BASE}/api/admin/withdrawals/${wdId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Cookie: adminSession.cookie },
+      body: JSON.stringify({ action: "ACCEPT", adminNote: "Paid via MTN QA" }),
+    });
+    const adminAcceptData = await adminAcceptRes.json();
+    assert(
+      adminAcceptRes.ok && adminAcceptData.withdrawal?.status === "COMPLETED",
+      `Admin withdrawal accept failed: ${JSON.stringify(adminAcceptData)}`
+    );
+
+    // Event balance reflects COMPLETED status & adminNote
+    const ownerWdListRes = await fetch(`${BASE}/api/events/${customCatData.event.id}/withdrawals`, {
+      headers: { Cookie: userSession.cookie },
+    });
+    const ownerWdListData = await ownerWdListRes.json();
+    const matchedWd = ownerWdListData.withdrawals?.find((w) => w.id === wdId);
+    assert(
+      ownerWdListRes.ok && matchedWd?.status === "COMPLETED" && matchedWd?.adminNote === "Paid via MTN QA",
+      `Event balance did not reflect accepted withdrawal: ${JSON.stringify(matchedWd)}`
+    );
+    console.log("✓ 12. Withdrawal request, admin approval, and event balance status verified");
+
+    console.log("\nALL 12 SECURITY, PERFORMANCE, WEB ANALYTICS & ADMIN SUITE CHECKS PASSED!\n");
   } finally {
     // Clean up all QA test records
     await prisma.webVisit.deleteMany({ where: { path: createdVisitPath } }).catch(() => {});

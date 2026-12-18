@@ -30,6 +30,7 @@ import {
   Trash2,
   TrendingUp,
   Users,
+  Wallet,
 } from "lucide-react";
 import {
   AdminVisitsChart,
@@ -68,6 +69,7 @@ export interface AdminOverviewStats {
   visitsAllTimeCount: number;
   uniqueVisitors30d: number;
   countries30d: number;
+  pendingWithdrawalsCount?: number;
 }
 
 export interface AuditLogItem {
@@ -161,22 +163,53 @@ interface AdminTransactionRow {
   event: { id: string; title: string; slug: string; planCode: string } | null;
 }
 
-type AdminTab = "analytics" | "users" | "organizations" | "events" | "plans" | "audit";
+interface AdminWithdrawalRow {
+  id: string;
+  eventId: string;
+  amount: number;
+  currency: string;
+  momoNumber: string;
+  momoName: string;
+  provider: string;
+  status: string;
+  requestedById: string | null;
+  requestedByName: string | null;
+  requestedByEmail: string | null;
+  adminNote: string | null;
+  processedById: string | null;
+  processedAt: string | null;
+  createdAt: string;
+  event: {
+    id: string;
+    title: string;
+    slug: string;
+    currency: string;
+    isFree: boolean;
+    ticketPrice: number | null;
+    organizerEmail: string | null;
+    author: { id: string; name: string; email: string } | null;
+    organization: { id: string; name: string } | null;
+  };
+}
+
+type AdminTab = "analytics" | "users" | "organizations" | "events" | "plans" | "withdrawals" | "audit";
 
 export function AdminDashboardClient({
   currentAdminId,
   currentAdminName,
+  initialTab = "analytics",
   initialStats,
   initialAuditLogs,
   initialPricingPlans,
 }: {
   currentAdminId: string;
   currentAdminName: string;
+  initialTab?: AdminTab;
   initialStats: AdminOverviewStats;
   initialAuditLogs: AuditLogItem[];
   initialPricingPlans: PricingPlanItem[];
 }) {
-  const [activeTab, setActiveTab] = useState<AdminTab>("analytics");
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [stats, setStats] = useState<AdminOverviewStats>(initialStats);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(initialAuditLogs);
   const [pricingPlans, setPricingPlans] = useState<PricingPlanItem[]>(initialPricingPlans);
@@ -218,6 +251,20 @@ export function AdminDashboardClient({
   const [eventTotalPages, setEventTotalPages] = useState(1);
   const [planDist, setPlanDist] = useState<Array<{ planCode: string; count: number }>>([]);
   const [recentTransactions, setRecentTransactions] = useState<AdminTransactionRow[]>([]);
+
+  // Withdrawals state
+  const [withdrawals, setWithdrawals] = useState<AdminWithdrawalRow[]>([]);
+  const [withdrawalsLoading, setWithdrawalsLoading] = useState(false);
+  const [withdrawalStatusFilter, setWithdrawalStatusFilter] = useState<"ALL" | "PENDING" | "COMPLETED" | "REJECTED">("ALL");
+  const [withdrawalSearch, setWithdrawalSearch] = useState("");
+  const [withdrawalCounts, setWithdrawalCounts] = useState({
+    pending: initialStats.pendingWithdrawalsCount || 0,
+    completed: 0,
+    rejected: 0,
+    total: 0,
+  });
+  const [processingWithdrawalId, setProcessingWithdrawalId] = useState<string | null>(null);
+  const [withdrawalNoteMap, setWithdrawalNoteMap] = useState<Record<string, string>>({});
 
   // Modals state
   const [createUserOpen, setCreateUserOpen] = useState(false);
@@ -381,6 +428,68 @@ export function AdminDashboardClient({
     }
   }, [activeTab, paidOnlyMode, fetchEvents]);
 
+  const fetchWithdrawals = useCallback(async () => {
+    setWithdrawalsLoading(true);
+    try {
+      const params = new URLSearchParams({
+        status: withdrawalStatusFilter,
+        q: withdrawalSearch,
+      });
+      const res = await fetch(`/api/admin/withdrawals?${params.toString()}`);
+      const data = await res.json();
+      if (res.ok) {
+        setWithdrawals(data.withdrawals || []);
+        if (data.counts) {
+          setWithdrawalCounts(data.counts);
+          setStats((prev) => ({ ...prev, pendingWithdrawalsCount: data.counts.pending }));
+        }
+      } else {
+        showToast("err", data.error || "Failed to load withdrawal requests.");
+      }
+    } catch {
+      showToast("err", "Failed to load withdrawal requests.");
+    } finally {
+      setWithdrawalsLoading(false);
+    }
+  }, [withdrawalStatusFilter, withdrawalSearch]);
+
+  useEffect(() => {
+    if (activeTab === "withdrawals") {
+      const t = setTimeout(() => fetchWithdrawals(), 180);
+      return () => clearTimeout(t);
+    }
+  }, [activeTab, fetchWithdrawals]);
+
+  async function handleProcessWithdrawal(id: string, action: "ACCEPT" | "REJECT") {
+    setProcessingWithdrawalId(id);
+    try {
+      const adminNote = (withdrawalNoteMap[id] || "").trim();
+      const res = await fetch(`/api/admin/withdrawals/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, adminNote: adminNote || undefined }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showToast("err", data.error || "Failed to update withdrawal request.");
+        return;
+      }
+      showToast(
+        "ok",
+        action === "ACCEPT"
+          ? data.emailSent
+            ? "Withdrawal accepted and confirmation email sent."
+            : "Withdrawal accepted and marked as paid."
+          : "Withdrawal request rejected."
+      );
+      await Promise.all([fetchWithdrawals(), refreshOverview()]);
+    } catch {
+      showToast("err", "Network error updating withdrawal request.");
+    } finally {
+      setProcessingWithdrawalId(null);
+    }
+  }
+
   async function openUserDetail(userId: string, forDelete = false) {
     setLoadingUserDetail(true);
     setViewingUserDetail(null);
@@ -467,6 +576,12 @@ export function AdminDashboardClient({
     { id: "organizations", label: "Organizations", icon: Building2, badge: stats.organizationsCount },
     { id: "events", label: "All Events", icon: Calendar, badge: stats.eventsCount },
     { id: "plans", label: "Paid Events & Plans", icon: CreditCard, badge: stats.paidEventsCount },
+    {
+      id: "withdrawals",
+      label: "Withdrawals",
+      icon: Wallet,
+      badge: stats.pendingWithdrawalsCount || withdrawalCounts.pending || undefined,
+    },
     { id: "audit", label: "Audit Trail", icon: Activity },
   ];
 
@@ -510,6 +625,7 @@ export function AdminDashboardClient({
               if (activeTab === "users") fetchUsers();
               if (activeTab === "organizations") fetchOrgs();
               if (activeTab === "events" || activeTab === "plans") fetchEvents();
+              if (activeTab === "withdrawals") fetchWithdrawals();
               showToast("ok", "Dashboard data refreshed.");
             }}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white text-xs font-bold cursor-pointer"
@@ -1629,6 +1745,189 @@ export function AdminDashboardClient({
                   </table>
                 </div>
               )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* =================================================
+       * TAB 5B: WITHDRAWAL REQUESTS
+       * ================================================= */}
+      {activeTab === "withdrawals" && (
+        <div className="rounded-2xl bg-white border border-orange-200 p-5 sm:p-6 shadow-sm space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black text-slate-900">Payout Withdrawal Requests</h2>
+              <p className="text-xs text-slate-500">
+                Review organizer Mobile Money payout requests, inspect event &amp; requester details, and approve or reject payouts.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {(["ALL", "PENDING", "COMPLETED", "REJECTED"] as const).map((st) => {
+                const label =
+                  st === "ALL"
+                    ? `All (${withdrawalCounts.total})`
+                    : st === "PENDING"
+                    ? `Pending (${withdrawalCounts.pending})`
+                    : st === "COMPLETED"
+                    ? `Accepted (${withdrawalCounts.completed})`
+                    : `Rejected (${withdrawalCounts.rejected})`;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setWithdrawalStatusFilter(st)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      withdrawalStatusFilter === st
+                        ? "bg-slate-900 text-white border-slate-900"
+                        : "bg-orange-50/50 text-slate-700 border-orange-200 hover:bg-orange-100/60"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={withdrawalSearch}
+                  onChange={(e) => setWithdrawalSearch(e.target.value)}
+                  placeholder="Search event, MoMo, requester..."
+                  className="pl-9 pr-3 py-2 rounded-xl border border-orange-200 text-xs focus:outline-none focus:ring-2 focus:ring-sage-600"
+                />
+              </div>
+            </div>
+          </div>
+
+          {withdrawalsLoading ? (
+            <div className="py-12 flex items-center justify-center text-slate-500 text-xs gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Loading withdrawal requests...
+            </div>
+          ) : withdrawals.length === 0 ? (
+            <div className="py-12 text-center text-xs text-slate-500 border border-dashed border-orange-200 rounded-2xl">
+              No withdrawal requests match the current filter.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {withdrawals.map((w) => {
+                const isPending = w.status === "PENDING";
+                const isCompleted = w.status === "COMPLETED";
+                const requesterDisplay =
+                  w.requestedByName ||
+                  w.event.author?.name ||
+                  "Organizer";
+                const requesterEmail =
+                  w.requestedByEmail ||
+                  w.event.author?.email ||
+                  w.event.organizerEmail ||
+                  "—";
+                return (
+                  <div
+                    key={w.id}
+                    className="rounded-2xl border border-orange-200 bg-orange-50/30 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider ${
+                            isPending
+                              ? "bg-amber-100 text-amber-800 border border-amber-200"
+                              : isCompleted
+                              ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                              : "bg-rose-100 text-rose-800 border border-rose-200"
+                          }`}
+                        >
+                          {isPending ? "PENDING" : isCompleted ? "ACCEPTED / PAID" : "REJECTED"}
+                        </span>
+                        <span className="text-base font-black text-slate-900">
+                          {w.amount.toLocaleString()} {w.currency}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          • {new Date(w.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+
+                      <div className="text-sm font-bold text-slate-900">
+                        Event:{" "}
+                        <Link
+                          href={`/e/${w.event.slug}`}
+                          target="_blank"
+                          className="text-sage-800 hover:underline"
+                        >
+                          {w.event.title}
+                        </Link>
+                        {w.event.organization && (
+                          <span className="text-xs font-semibold text-slate-500 ml-2">
+                            ({w.event.organization.name})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1 text-xs text-slate-700 pt-1">
+                        <div>
+                          <span className="font-bold text-slate-500">MoMo Account:</span>{" "}
+                          <strong>{w.provider}</strong> • {w.momoNumber} ({w.momoName})
+                        </div>
+                        <div>
+                          <span className="font-bold text-slate-500">Requested By:</span>{" "}
+                          {requesterDisplay} ({requesterEmail})
+                        </div>
+                      </div>
+
+                      {w.adminNote && (
+                        <div className="text-xs text-slate-600 bg-white border border-orange-100 rounded-xl px-3 py-1.5 mt-1">
+                          <strong>Admin Note:</strong> {w.adminNote}
+                        </div>
+                      )}
+                      {w.processedAt && (
+                        <div className="text-[11px] text-slate-500">
+                          Processed {new Date(w.processedAt).toLocaleString()}
+                        </div>
+                      )}
+                    </div>
+
+                    {isPending && (
+                      <div className="flex flex-col sm:flex-row lg:flex-col items-stretch sm:items-center lg:items-end gap-2 shrink-0 lg:w-72">
+                        <input
+                          type="text"
+                          value={withdrawalNoteMap[w.id] || ""}
+                          onChange={(e) =>
+                            setWithdrawalNoteMap((prev) => ({ ...prev, [w.id]: e.target.value }))
+                          }
+                          placeholder="Optional note / payout reference..."
+                          className="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-sage-600"
+                        />
+                        <div className="flex items-center gap-2 w-full">
+                          <button
+                            type="button"
+                            disabled={processingWithdrawalId === w.id}
+                            onClick={() => handleProcessWithdrawal(w.id, "ACCEPT")}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                          >
+                            {processingWithdrawalId === w.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                            )}
+                            Accept &amp; Pay
+                          </button>
+                          <button
+                            type="button"
+                            disabled={processingWithdrawalId === w.id}
+                            onClick={() => handleProcessWithdrawal(w.id, "REJECT")}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            <Ban className="w-3.5 h-3.5" />
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

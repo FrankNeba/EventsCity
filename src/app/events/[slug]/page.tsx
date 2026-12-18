@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { CampaignStatus, EventStatus, EventVisibility } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -13,6 +14,26 @@ function getSiteOrigin() {
   if (appUrl.startsWith("https://")) return appUrl;
   const root = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "eventscity.online").split(":")[0].trim();
   return `https://${root}`;
+}
+
+async function resolveRequestOrigin(): Promise<string> {
+  try {
+    const h = await headers();
+    const host = (h.get("x-forwarded-host") || h.get("host") || "").split(",")[0].trim();
+    if (host) {
+      const protoHeader = (h.get("x-forwarded-proto") || "").split(",")[0].trim();
+      const proto =
+        protoHeader === "http" || protoHeader === "https"
+          ? protoHeader
+          : host.startsWith("localhost") || host.startsWith("127.0.0.1")
+          ? "http"
+          : "https";
+      return `${proto}://${host}`;
+    }
+  } catch {
+    // Fallback to configured origin
+  }
+  return getSiteOrigin();
 }
 
 export async function generateMetadata({
@@ -45,7 +66,7 @@ export async function generateMetadata({
     return { title: "Event Not Found" };
   }
 
-  const origin = getSiteOrigin();
+  const origin = await resolveRequestOrigin();
   const pageUrl = `${origin}/events/${event.slug}`;
   const dateLabel = new Date(event.startDate).toLocaleDateString("en-US", {
     month: "short",
@@ -53,19 +74,28 @@ export async function generateMetadata({
     year: "numeric",
   });
   const locationLabel = event.isOnline ? "Online" : event.city || "Live Event";
+  const rawDesc = (event.description || "").replace(/\s+/g, " ").trim();
   const description =
+    rawDesc ||
     event.tagline ||
-    `${event.title} • ${dateLabel} (${locationLabel}) by ${event.organizerName}. ${event.description.slice(0, 120)}`;
+    `${event.title} • ${dateLabel} (${locationLabel}) by ${event.organizerName}`;
 
-  const imageUrl = event.coverImageUrl
-    ? event.coverImageUrl.startsWith("http")
-      ? event.coverImageUrl
-      : `${origin}${event.coverImageUrl}`
-    : `${origin}/events/${event.slug}/opengraph-image`;
+  const rawCover = (event.coverImageUrl || "").trim();
+  const isDataUri = rawCover.startsWith("data:");
+  const isWebp = /\.webp(\?|$)/i.test(rawCover);
+  const ogFallbackUrl = `${origin}/events/${event.slug}/opengraph-image`;
+
+  const imageUrl =
+    rawCover && !isDataUri && !isWebp
+      ? rawCover.startsWith("http://") || rawCover.startsWith("https://")
+        ? rawCover
+        : `${origin}${rawCover.startsWith("/") ? "" : "/"}${rawCover}`
+      : ogFallbackUrl;
 
   const isPrivate = event.visibility !== EventVisibility.PUBLIC;
 
   return {
+    metadataBase: new URL(origin),
     title: event.title,
     description,
     ...(isPrivate ? { robots: { index: false, follow: false } } : {}),
@@ -78,6 +108,7 @@ export async function generateMetadata({
       images: [
         {
           url: imageUrl,
+          secureUrl: imageUrl.startsWith("https://") ? imageUrl : undefined,
           width: 1200,
           height: 630,
           alt: `${event.title} Flyer`,
@@ -110,7 +141,13 @@ export default async function EventDetailPage({
     },
     include: {
       organization: {
-        select: { id: true, name: true, slug: true },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          brandColor: true,
+          secondaryColor: true,
+        },
       },
       speakers: { orderBy: { sortOrder: "asc" } },
       sponsors: { orderBy: { sortOrder: "asc" } },

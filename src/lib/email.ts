@@ -161,3 +161,84 @@ export async function sendOrgInviteEmail(params: {
     ),
   });
 }
+
+export async function sendWithdrawalRequestAdminEmail(params: {
+  to: string;
+  eventTitle: string;
+  amount: number;
+  currency: string;
+  provider: string;
+  momoNumber: string;
+  momoName: string;
+  requesterName: string;
+  requesterEmail: string;
+  adminUrl: string;
+}) {
+  const safeEvent = escapeHtml(params.eventTitle);
+  const safeCurrency = escapeHtml(params.currency);
+  const safeAmount = escapeHtml(params.amount.toLocaleString());
+  const safeProvider = escapeHtml(params.provider);
+  const safeNumber = escapeHtml(params.momoNumber);
+  const safeName = escapeHtml(params.momoName);
+  const safeRequester = escapeHtml(params.requesterName || params.requesterEmail);
+  const safeRequesterEmail = escapeHtml(params.requesterEmail);
+  const safeUrl = escapeHtml(params.adminUrl);
+  return sendEmail({
+    to: params.to,
+    subject: `New Withdrawal Request: ${params.currency} ${params.amount.toLocaleString()} — ${params.eventTitle.slice(0, 60)}`,
+    html: wrapEmailLayout(
+      "New Withdrawal Request",
+      `<p>A new payout withdrawal request has been submitted on EventsCity.</p>
+       <div style="background:#f8f6f0; border:1px solid #e5e7eb; border-radius:12px; padding:16px; margin:16px 0;">
+         <p style="margin:0 0 6px;"><strong>Event:</strong> ${safeEvent}</p>
+         <p style="margin:0 0 6px;"><strong>Amount:</strong> ${safeCurrency} ${safeAmount}</p>
+         <p style="margin:0 0 6px;"><strong>Provider:</strong> ${safeProvider}</p>
+         <p style="margin:0 0 6px;"><strong>Account Number:</strong> ${safeNumber}</p>
+         <p style="margin:0 0 6px;"><strong>Account Name:</strong> ${safeName}</p>
+         <p style="margin:0;"><strong>Requested By:</strong> ${safeRequester} (${safeRequesterEmail})</p>
+       </div>
+       <p style="margin-top:20px;">
+         <a href="${safeUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px;">Review in Admin Dashboard</a>
+       </p>`
+    ),
+  });
+}
+
+export async function sendWithdrawalAcceptedEmail(params: {
+  to: string;
+  eventTitle: string;
+  amount: number;
+  currency: string;
+  provider: string;
+  momoNumber: string;
+  momoName: string;
+  adminNote?: string | null;
+  dashboardUrl: string;
+}) {
+  const safeEvent = escapeHtml(params.eventTitle);
+  const safeCurrency = escapeHtml(params.currency);
+  const safeAmount = escapeHtml(params.amount.toLocaleString());
+  const safeProvider = escapeHtml(params.provider);
+  const safeNumber = escapeHtml(params.momoNumber);
+  const safeName = escapeHtml(params.momoName);
+  const safeNote = params.adminNote ? escapeHtml(params.adminNote) : "";
+  const safeUrl = escapeHtml(params.dashboardUrl);
+  return sendEmail({
+    to: params.to,
+    subject: `Withdrawal Approved: ${params.currency} ${params.amount.toLocaleString()} — ${params.eventTitle.slice(0, 60)}`,
+    html: wrapEmailLayout(
+      "Withdrawal Request Accepted",
+      `<p>Your withdrawal request for <strong>${safeEvent}</strong> has been accepted and marked as paid.</p>
+       <div style="background:#f8f6f0; border:1px solid #e5e7eb; border-radius:12px; padding:16px; margin:16px 0;">
+         <p style="margin:0 0 6px;"><strong>Amount:</strong> ${safeCurrency} ${safeAmount}</p>
+         <p style="margin:0 0 6px;"><strong>Provider:</strong> ${safeProvider}</p>
+         <p style="margin:0 0 6px;"><strong>Account Number:</strong> ${safeNumber}</p>
+         <p style="margin:0;"><strong>Account Name:</strong> ${safeName}</p>
+         ${safeNote ? `<p style="margin:8px 0 0;"><strong>Admin Note:</strong> ${safeNote}</p>` : ""}
+       </div>
+       <p style="margin-top:20px;">
+         <a href="${safeUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px;">View Balance in Event Dashboard</a>
+       </p>`
+    ),
+  });
+}

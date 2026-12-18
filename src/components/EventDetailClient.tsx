@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { toPng } from "html-to-image";
 import QRCode from "qrcode";
+import { resolveEventBrandColors } from "@/lib/brand-colors";
 import {
   ArrowLeft,
   Bookmark,
@@ -128,6 +129,8 @@ interface EventDetailProps {
       id: string;
       name: string;
       slug: string;
+      brandColor?: string | null;
+      secondaryColor?: string | null;
     } | null;
     speakers: SpeakerItem[];
     sponsors: SponsorItem[];
@@ -171,8 +174,12 @@ export function EventDetailClient({
   orgUpcomingEvents = [],
   orgPastEvents = [],
 }: EventDetailProps) {
-  const brandPrimary = event.accentColor || "#3d5c3d";
-  const brandSecondary = event.secondaryColor || "#fed7aa";
+  const { primary: brandPrimary, secondary: brandSecondary } = resolveEventBrandColors({
+    eventAccentColor: event.accentColor,
+    eventSecondaryColor: event.secondaryColor,
+    orgAccentColor: event.organization?.brandColor,
+    orgSecondaryColor: event.organization?.secondaryColor,
+  });
   const flyerRef = useRef<HTMLDivElement>(null);
   const [rsvpCount, setRsvpCount] = useState(event._count.rsvps);
   const [sharesCount, setSharesCount] = useState(event.sharesCount);
@@ -199,16 +206,19 @@ export function EventDetailClient({
     qrUrl: string;
   } | null>(null);
   const [rsvpError, setRsvpError] = useState("");
+  const [nowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const url = `${window.location.origin}/events/${event.slug}`;
-    setShareUrl(url);
     QRCode.toDataURL(url, {
       width: 240,
       margin: 1,
       color: { dark: "#0f172a", light: "#ffffff" },
     })
-      .then(setQrDataUrl)
+      .then((dataUrl) => {
+        setShareUrl(url);
+        setQrDataUrl(dataUrl);
+      })
       .catch(() => {});
 
     const txId = new URLSearchParams(window.location.search).get("tx");
@@ -786,10 +796,10 @@ export function EventDetailClient({
             {!event.registrationOpen ||
             event.status === "CANCELLED" ||
             event.status === "COMPLETED" ||
-            new Date(event.endDate || event.startDate).getTime() < Date.now() ? (
+            new Date(event.endDate || event.startDate).getTime() < nowMs ? (
               <div className="rounded-2xl bg-slate-100 border border-slate-200 p-6 text-center text-sm font-bold text-slate-700">
                 {event.status === "COMPLETED" ||
-                new Date(event.endDate || event.startDate).getTime() < Date.now()
+                new Date(event.endDate || event.startDate).getTime() < nowMs
                   ? "This event has already passed. Registration is closed."
                   : "Registration is currently closed for this event."}
               </div>

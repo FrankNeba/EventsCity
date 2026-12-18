@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/prisma";
+import { resolveEventBrandColors } from "@/lib/brand-colors";
 
 export const runtime = "nodejs";
 export const size = { width: 1200, height: 630 };
@@ -19,6 +20,7 @@ export default async function OpenGraphImage({
     select: {
       title: true,
       tagline: true,
+      description: true,
       category: true,
       startDate: true,
       city: true,
@@ -27,13 +29,50 @@ export default async function OpenGraphImage({
       organizerName: true,
       accentColor: true,
       secondaryColor: true,
+      coverImageUrl: true,
+      organization: {
+        select: {
+          brandColor: true,
+          secondaryColor: true,
+        },
+      },
     },
   });
 
-  const primary = event?.accentColor || "#3d5c3d";
-  const secondary = event?.secondaryColor || "#fed7aa";
+  const { primary, secondary } = resolveEventBrandColors({
+    eventAccentColor: event?.accentColor,
+    eventSecondaryColor: event?.secondaryColor,
+    orgAccentColor: event?.organization?.brandColor,
+    orgSecondaryColor: event?.organization?.secondaryColor,
+  });
   const title = event?.title || "EventsCity Event";
-  const tagline = event?.tagline || "Register online and get your QR ticket pass";
+  const tagline =
+    event?.tagline ||
+    event?.description?.replace(/\s+/g, " ").trim().slice(0, 140) ||
+    "Register online and get your QR ticket pass";
+
+  if (event?.coverImageUrl && event.coverImageUrl.startsWith("data:image/")) {
+    return new ImageResponse(
+      (
+        <div
+          style={{
+            width: "100%",
+            height: "100%",
+            display: "flex",
+            backgroundColor: event.accentColor || "#0f172a",
+          }}
+        >
+          <img
+            src={event.coverImageUrl}
+            alt={event.title}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        </div>
+      ),
+      { ...size }
+    );
+  }
+
   const dateStr = event
     ? new Date(event.startDate).toLocaleDateString("en-US", {
         weekday: "short",
