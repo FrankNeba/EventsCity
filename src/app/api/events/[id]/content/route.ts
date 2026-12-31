@@ -259,15 +259,15 @@ const updateContentSchema = z.discriminatedUnion("kind", [
     organization: z.string().trim().max(100).optional().nullable(),
     topic: z.string().trim().max(160).optional().nullable(),
     bio: z.string().trim().max(600).optional().nullable(),
-    photoUrl: z.string().trim().max(300).optional().nullable(),
+    photoUrl: optionalMediaUrlSchema,
   }),
   z.object({
     kind: z.literal("sponsor"),
     id: z.string().min(1),
     name: z.string().trim().min(2).max(100),
     tier: z.string().trim().max(40).default("Partner"),
-    logoUrl: z.string().trim().max(300).optional().nullable(),
-    websiteUrl: z.string().trim().max(300).optional().nullable(),
+    logoUrl: optionalMediaUrlSchema,
+    websiteUrl: optionalSafeUrlSchema,
   }),
   z.object({
     kind: z.literal("session"),
@@ -278,7 +278,7 @@ const updateContentSchema = z.discriminatedUnion("kind", [
     endTime: z.string().trim().max(40).optional().nullable(),
     room: z.string().trim().max(80).optional().nullable(),
     speakerName: z.string().trim().max(100).optional().nullable(),
-    imageUrl: z.string().trim().max(300).optional().nullable(),
+    imageUrl: optionalMediaUrlSchema,
   }),
   z.object({
     kind: z.literal("announcement"),

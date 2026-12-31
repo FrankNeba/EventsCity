@@ -84,11 +84,33 @@ enum PaymentStatus {
   FAILED
   CANCELLED
   EXPIRED
+  REFUNDED
 }
 
 enum PlanInterval {
   ONE_TIME
   MONTHLY
+}
+
+enum FeeMode {
+  BUYER_PAYS
+  ORGANIZER_ABSORBS
+}
+
+enum OnlineCheckInMode {
+  OPEN
+  OTP_REQUIRED
+  CODE_REQUIRED
+}
+
+enum LedgerEntryType {
+  TICKET_SALE_GROSS
+  GATEWAY_FEE
+  PLATFORM_FEE
+  ESCROW_HOLD
+  ESCROW_RELEASE
+  WITHDRAWAL_DEBIT
+  REFUND_DEBIT
 }
 
 model User {
@@ -132,6 +154,7 @@ model Organization {
   secondaryColor  String   @default("#fed7aa")
   websiteUrl      String?
   subdomainActive Boolean  @default(false)
+  proExpiresAt    DateTime?
   createdAt       DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -183,11 +206,19 @@ model EventFlyer {
   isFree           Boolean         @default(true)
   ticketPrice      Float           @default(0)
   currency         String          @default("XAF")
+  feeMode          FeeMode         @default(BUYER_PAYS)
   planCode         String          @default("FREE_LAUNCH")
   capacity         Int?
   registrationOpen Boolean         @default(true)
   approvalRequired Boolean         @default(false)
   waitlistEnabled  Boolean         @default(true)
+  onlineCheckInMode       OnlineCheckInMode @default(OTP_REQUIRED)
+  onlineDoorsOpen         Boolean           @default(false)
+  attendanceCode          String?
+  attendanceCodeExpiresAt DateTime?
+  certificateEnabled      Boolean           @default(false)
+  certificateTemplateUrl  String?
+  certificateConfigJson   Json?
   organizerName    String
   organizerEmail   String?
   organizerPhone   String?
@@ -204,8 +235,11 @@ model EventFlyer {
   organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
 
   rsvps              Rsvp[]
+  ticketTiers        TicketTier[]
+  tickets            Ticket[]
   bookmarks          Bookmark[]
   payments           PaymentTransaction[]
+  ledgerEntries      LedgerEntry[]
   withdrawals        EventWithdrawal[]
   invites            EventInvite[]
   registrationFields RegistrationField[]
@@ -260,8 +294,12 @@ model Rsvp {
   guestEmail    String
   guestPhone    String?
   ticketCount   Int        @default(1)
+  ticketTierId  String?
+  ticketTier    TicketTier? @relation(fields: [ticketTierId], references: [id], onDelete: SetNull)
   amountPaid    Float      @default(0)
+  currency      String     @default("XAF")
   paymentRef    String?
+  expiresAt     DateTime?
   status        RsvpStatus @default(CONFIRMED)
   notes         String?
   customAnswers Json?
@@ -274,11 +312,67 @@ model Rsvp {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
+  tickets       Ticket[]
+
   @@unique([eventId, guestEmail])
   @@index([eventId, status])
+  @@index([eventId, expiresAt])
   @@index([userId])
   @@index([ticketToken])
   @@index([referenceCode])
+}
+
+model TicketTier {
+  id          String     @id @default(cuid())
+  eventId     String
+  event       EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  price       Int        @default(0)
+  currency    String     @default("XAF")
+  quantity    Int?
+  sortOrder   Int        @default(0)
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  rsvps       Rsvp[]
+  tickets     Ticket[]
+
+  @@index([eventId, sortOrder])
+}
+
+model Ticket {
+  id                   String      @id @default(cuid())
+  rsvpId               String
+  rsvp                 Rsvp        @relation(fields: [rsvpId], references: [id], onDelete: Cascade)
+  eventId              String
+  event                EventFlyer  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  ticketTierId         String?
+  ticketTier           TicketTier? @relation(fields: [ticketTierId], references: [id], onDelete: SetNull)
+  ticketNumber         Int         @default(1)
+  ticketToken          String      @unique
+  referenceCode        String      @unique
+  holderName           String
+  holderEmail          String?
+  holderPhone          String?
+  checkedInAt          DateTime?
+  checkedInBy          String?
+  checkInGate          String?
+  onlineOtpHash        String?
+  onlineOtpExpiresAt   DateTime?
+  activeSessionHash    String?
+  lastOnlinePingAt     DateTime?
+  attendanceVerifiedAt DateTime?
+  certificateCode      String?     @unique
+  certificateIssuedAt  DateTime?
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  @@index([eventId, checkedInAt])
+  @@index([rsvpId])
+  @@index([ticketToken])
+  @@index([certificateCode])
 }
 
 model Speaker {
@@ -485,13 +579,19 @@ model PricingPlan {
 model PaymentTransaction {
   id                   String        @id @default(cuid())
   transactionId        String        @unique
+  idempotencyKey       String?       @unique
   payunitTransactionId String?
   userId               String?
   user                 User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   eventId              String?
   event                EventFlyer?   @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  organizationId       String?
   planCode             String?
   amount               Int
+  grossAmount          Int?
+  gatewayFee           Int?
+  platformFee          Int?
+  netOrganizerAmount   Int?
   currency             String        @default("XAF")
   provider             String        @default("PAYUNIT")
   paymentChannel       String?
@@ -502,16 +602,39 @@ model PaymentTransaction {
   rawInitResponse      Json?
   rawWebhookPayload    Json?
   metadata             Json?
+  expiresAt            DateTime?
   paidAt               DateTime?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt
 
+  ledgerEntries        LedgerEntry[]
+
   @@index([userId])
   @@index([eventId])
+  @@index([organizationId])
   @@index([status])
   @@index([planCode, status])
   @@index([createdAt])
   @@index([transactionId])
+}
+
+model LedgerEntry {
+  id             String              @id @default(cuid())
+  eventId        String?
+  event          EventFlyer?         @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  organizationId String?
+  transactionId  String?
+  transaction    PaymentTransaction? @relation(fields: [transactionId], references: [id], onDelete: SetNull)
+  withdrawalId   String?
+  type           LedgerEntryType
+  amount         Int
+  currency       String              @default("XAF")
+  description    String?
+  createdAt      DateTime            @default(now())
+
+  @@index([eventId, createdAt])
+  @@index([transactionId])
+  @@index([type, createdAt])
 }
 
 model EventWithdrawal {
@@ -519,10 +642,12 @@ model EventWithdrawal {
   eventId          String
   event            EventFlyer @relation(fields: [eventId], references: [id], onDelete: Cascade)
   amount           Float
+  cashoutFee       Int        @default(0)
   currency         String     @default("XAF")
   momoNumber       String
   momoName         String
   provider         String     @default("MTN MoMo")
+  payoutRef        String?
   status           String     @default("PENDING")
   requestedById    String?
   requestedByName  String?

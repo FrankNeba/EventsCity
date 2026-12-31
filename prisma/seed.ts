@@ -88,79 +88,92 @@ async function main() {
     },
   });
 
+  // Deactivate legacy per-event tiers replaced by Unlimited Free + Event Pro + Org Pro
+  await prisma.pricingPlan.updateMany({
+    where: { code: { in: ["STARTER_1K", "GROWTH_2K"] } },
+    data: { isActive: false },
+  });
+
   const plans = [
     {
       code: "FREE_LAUNCH",
-      name: "Free Event",
-      description: "Launch a free event with flyer studio, registrations, CSV export, and QR check-in.",
+      name: "Free Forever",
+      description:
+        "As generous as Google Forms — unlimited events, unlimited registrations, custom fields, speakers, flyer studio, QR tickets & paid ticketing at 0 XAF upfront.",
       amount: 0,
       currency: "XAF",
       interval: PlanInterval.ONE_TIME,
       features: [
-        "Up to 3 Active / Upcoming Events (Past Events Not Counted)",
-        "Flyer Studio & Ready-Made Upload",
-        "Unlimited Free Registrations & QR Pass",
-        "Export Registered Users (CSV)",
-        "Door QR Check-In & I Will Be There Campaign",
+        "Unlimited Events & Unlimited Free Registrations",
+        "Custom Registration Form Fields, Speakers & Programme",
+        "Clean Ready-Made Flyer Upload & Rich Link Previews",
+        "1-Tap Simple Registration, QR Pass & PDF Receipt",
+        "Door QR Check-In & Secure Online Event Check-In",
+        "Export Registered Attendees (CSV) & I Will Be There Campaign",
+        "Paid Multi-Tier Ticketing Unlocked (0 XAF Upfront — Buyer Pays 8% Fee)",
       ],
     },
     {
-      code: "STARTER_1K",
-      name: "Starter Event",
-      description: "Ideal for meetups & workshops needing custom fields, speakers, and brand colors.",
-      amount: 1000,
+      code: "EVENT_PRO",
+      name: "Event Pro Pass",
+      description:
+        "One-time upgrade per event for custom attendance certificates, multi-staff check-in, white-label branding, and ambassador tracking.",
+      amount: 3000,
       currency: "XAF",
       interval: PlanInterval.ONE_TIME,
       features: [
-        "Everything in Free Event",
-        "Speakers, Sessions & Sponsors Showcase",
-        "Custom Registration Form Fields",
-        "Checked-In Attendees CSV Export",
-        "Custom Brand Hex Colors on Event Page",
-      ],
-    },
-    {
-      code: "GROWTH_2K",
-      name: "Growth Event",
-      description: "Includes organization subdomain activation, paid ticketing, MoMo payouts, and team invites.",
-      amount: 2000,
-      currency: "XAF",
-      interval: PlanInterval.ONE_TIME,
-      features: [
-        "Everything in Starter Event",
-        "Organization Subdomain (<org>.eventscity.online)",
-        "Paid Event Ticketing & Event Balance",
-        "Mobile Money (MoMo) Withdrawal Requests",
-        "Invite Event Admins & Check-In Staff",
+        "Everything in Free Forever",
+        "Custom Certificate Design Upload + Auto-Issued Verified PDF Certificates",
+        "Team Invites (Event Admins & Multiple Door Check-In Staff)",
+        "Checked-In Attendees CSV Export & Real-Time Analytics + Audit Logs",
+        "Ambassador Referral Links & Conversion Tracking",
+        "White-Label Event Page & Custom Brand Hex Colors",
       ],
     },
     {
       code: "PRO_PROMOTE",
-      name: "Pro Boost",
-      description: "Priority discovery placement, ambassador tracking, and extended analytics.",
+      name: "City Spotlight Boost",
+      description:
+        "Fill your room faster with 7-day priority discovery placement, Featured badge, and all Event Pro tools included.",
       amount: 5000,
       currency: "XAF",
       interval: PlanInterval.ONE_TIME,
       features: [
-        "Everything in Growth Event",
-        "7-Day Category Spotlight",
-        "Featured Badge on Flyer",
-        "Ambassador Referral Tracking & Links",
-        "Real-Time Conversion & Audit Analytics",
+        "Everything in Event Pro Pass",
+        "7-Day Category & City Discovery Spotlight",
+        "Featured Badge on Discovery Feeds",
+        "Priority Placement Above Standard Listings",
+      ],
+    },
+    {
+      code: "ORG_PRO_MONTHLY",
+      name: "Organization Pro",
+      description:
+        "For churches, hubs, schools & event brands running regular events — unlocks Event Pro on ALL org events, custom subdomain & lower ticket fees.",
+      amount: 10000,
+      currency: "XAF",
+      interval: PlanInterval.MONTHLY,
+      features: [
+        "Event Pro Unlocked on EVERY Organization Event",
+        "Branded Organization Subdomain (<org>.eventscity.online)",
+        "Discounted Paid Ticket Fee (6.5% instead of 8%)",
+        "Multiple Organization Admins & Team Roles",
+        "Custom Certificates Across All Organization Events",
+        "Priority MoMo Payout Processing",
       ],
     },
     {
       code: "FEATURED_BOOST",
-      name: "Hero Spotlight",
-      description: "Maximum reach across the homepage hero, organization portals, and city feeds.",
+      name: "Hero Spotlight Boost",
+      description:
+        "Maximum visibility across the homepage hero, city discovery feeds, and flagship promotion for 30 days.",
       amount: 15000,
       currency: "XAF",
       interval: PlanInterval.ONE_TIME,
       features: [
-        "Everything in Pro Boost",
+        "Everything in City Spotlight Boost",
         "Homepage Hero Feature Slot",
-        "30-Day Featured Discovery",
-        "Multiple Organization Admin Invites",
+        "30-Day Featured Discovery Placement",
         "Dedicated Organizer Support",
       ],
     },
@@ -176,8 +189,9 @@ async function main() {
         currency: plan.currency,
         interval: plan.interval,
         features: plan.features,
+        isActive: true,
       },
-      create: plan,
+      create: { ...plan, isActive: true },
     });
   }
 

@@ -122,6 +122,7 @@ export default async function EventWorkspacePage({
         isFree: baseEvent.isFree,
         ticketPrice: baseEvent.ticketPrice,
         currency: baseEvent.currency,
+        feeMode: baseEvent.feeMode,
         planCode: baseEvent.planCode,
         registrationOpen: baseEvent.registrationOpen,
         approvalRequired: baseEvent.approvalRequired,

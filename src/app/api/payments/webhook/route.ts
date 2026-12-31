@@ -1,15 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PaymentStatus, Prisma, RsvpStatus } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
 import {
   mapPayunitStatus,
   verifyPayunitStatus,
   verifyPayunitWebhookSignature,
 } from "@/lib/payunit";
-import { planEnablesFeatured, planEnablesSubdomain } from "@/lib/plans";
+import { finalizePaymentTransaction } from "@/lib/payment-fulfillment";
+import { getCanonicalOrigin, getClientIp } from "@/lib/security";
+import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(`payments:webhook:${ip}`, {
+      limit: 120,
+      windowMs: 5 * 60 * 1000,
+    });
+    if (!limit.allowed) {
+      return rateLimitResponse(limit, "Webhook rate limit exceeded");
+    }
+
     const rawBody = await req.text();
     const signature =
       req.headers.get("x-payunit-signature") ||
@@ -31,40 +40,43 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
     }
 
+    const nested = (payload.data as Record<string, unknown> | undefined) || {};
     const transactionId = String(
-      payload.transaction_id ||
-        (payload.data as Record<string, unknown> | undefined)?.transaction_id ||
-        ""
+      payload.transaction_id || nested.transaction_id || ""
     ).trim();
 
-    if (!transactionId) {
+    if (!transactionId || transactionId.length > 100) {
       return NextResponse.json({ error: "Missing transaction_id" }, { status: 400 });
-    }
-
-    const tx = await prisma.paymentTransaction.findUnique({
-      where: { transactionId },
-    });
-    if (!tx) {
-      return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
-    }
-
-    // Idempotent guard: already finalized as SUCCESS
-    if (tx.status === PaymentStatus.SUCCESS) {
-      return NextResponse.json({ ok: true, idempotent: true, status: tx.status });
     }
 
     const rawStatus = String(
       payload.transaction_status ||
         payload.status ||
-        (payload.data as Record<string, unknown> | undefined)?.transaction_status ||
+        nested.transaction_status ||
         "PENDING"
     );
     let nextStatus = mapPayunitStatus(rawStatus);
+    let returnedAmount: number | undefined;
+    let returnedCurrency: string | undefined;
+    let paymentChannel =
+      (payload.payment_gateway as string | undefined) ||
+      (nested.payment_gateway as string | undefined) ||
+      (payload.channel as string | undefined) ||
+      null;
 
-    // Server-to-server verification when live PayUnit credentials are active
+    // Server-to-server verification whenever PayUnit live keys are configured
     const serverCheck = await verifyPayunitStatus(transactionId);
     if (!serverCheck.simulated) {
+      if (serverCheck.networkError) {
+        return NextResponse.json(
+          { error: "Temporary gateway verification error — please retry webhook" },
+          { status: 503 }
+        );
+      }
       nextStatus = serverCheck.status;
+      returnedAmount = serverCheck.returnedAmount;
+      returnedCurrency = serverCheck.returnedCurrency;
+      paymentChannel = serverCheck.paymentChannel || paymentChannel;
     } else if (process.env.NODE_ENV === "production") {
       return NextResponse.json(
         { error: "Cannot process simulated webhook in production" },
@@ -72,78 +84,30 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const paymentChannel =
-      (payload.payment_gateway as string | undefined) ||
-      (payload.channel as string | undefined) ||
-      tx.paymentChannel;
-
-    // Atomic state transition & entitlement activation
-    const updated = await prisma.$transaction(async (db) => {
-      // Lock transaction row to prevent duplicate concurrent webhook processing
-      const current = await db.paymentTransaction.findUnique({
-        where: { id: tx.id },
-      });
-      if (!current || current.status === PaymentStatus.SUCCESS) {
-        return current;
-      }
-
-      const updatedTx = await db.paymentTransaction.update({
-        where: { id: current.id },
-        data: {
-          status: nextStatus,
-          paymentChannel: paymentChannel || null,
-          rawWebhookPayload: payload as Prisma.InputJsonValue,
-          paidAt: nextStatus === PaymentStatus.SUCCESS ? new Date() : current.paidAt,
-        },
-      });
-
-      if (nextStatus === PaymentStatus.SUCCESS) {
-        const meta = (current.metadata as Record<string, unknown> | null) || {};
-        const rsvpId = typeof meta.rsvpId === "string" ? meta.rsvpId : null;
-        if (rsvpId) {
-          const approvalRequired = Boolean(meta.approvalRequired);
-          await db.rsvp
-            .update({
-              where: { id: rsvpId },
-              data: {
-                amountPaid: current.amount,
-                status: approvalRequired ? RsvpStatus.PENDING : RsvpStatus.CONFIRMED,
-              },
-            })
-            .catch(() => {});
-        } else if (current.eventId && current.planCode && current.planCode !== "EVENT_TICKET") {
-          const ev = await db.eventFlyer
-            .update({
-              where: { id: current.eventId },
-              data: {
-                planCode: current.planCode,
-                ...(planEnablesFeatured(current.planCode) ? { isFeatured: true } : {}),
-              },
-              select: { organizationId: true },
-            })
-            .catch(() => null);
-          if (planEnablesSubdomain(current.planCode) && ev?.organizationId) {
-            await db.organization
-              .update({
-                where: { id: ev.organizationId },
-                data: { subdomainActive: true },
-              })
-              .catch(() => {});
-          }
-        }
-      }
-
-      return updatedTx;
+    const result = await finalizePaymentTransaction({
+      transactionId,
+      nextStatus,
+      returnedAmount,
+      returnedCurrency,
+      paymentChannel,
+      rawWebhookPayload: payload,
+      origin: getCanonicalOrigin(req),
     });
+
+    if (!result.ok) {
+      const status = result.amountMismatch ? 400 : 404;
+      return NextResponse.json({ error: result.error }, { status });
+    }
 
     return NextResponse.json({
       ok: true,
-      transaction: updated
+      idempotent: Boolean(result.idempotent),
+      transaction: result.transaction
         ? {
-            id: updated.id,
-            transactionId: updated.transactionId,
-            status: updated.status,
-            paidAt: updated.paidAt,
+            id: result.transaction.id,
+            transactionId: result.transaction.transactionId,
+            status: result.transaction.status,
+            paidAt: result.transaction.paidAt,
           }
         : null,
     });

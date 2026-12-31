@@ -1,49 +1,98 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import type { Prisma } from "@prisma/client";
+import { LedgerEntryType, Prisma, RsvpStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getEventWithAccess, recordAuditLog } from "@/lib/permissions";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
 import { getCanonicalOrigin } from "@/lib/security";
 import { sendWithdrawalRequestAdminEmail } from "@/lib/email";
+import { isEscrowReleased } from "@/lib/entitlements";
+
+const MIN_WITHDRAWAL_XAF = 1000;
 
 const withdrawalSchema = z.object({
   amount: z.number().positive("Withdrawal amount must be greater than 0").max(100_000_000),
-  momoNumber: z.string().trim().min(6, "MoMo number is required").max(40),
+  momoNumber: z
+    .string()
+    .trim()
+    .min(9, "Enter a valid Mobile Money number (e.g. 67XXXXXXX or +237 6XXXXXXXX)")
+    .max(25)
+    .regex(/^[+\d\s()-]+$/, "Mobile Money number must contain digits only"),
   momoName: z.string().trim().min(2, "MoMo account name is required").max(100),
   provider: z.string().trim().min(2).max(40).default("MTN MoMo"),
 });
 
 async function computeEventBalance(
-  eventId: string,
+  event: { id: string; startDate: Date; currency: string },
   db: Prisma.TransactionClient | typeof prisma = prisma
 ) {
-  const [rsvpAgg, withdrawalAgg, withdrawals] = await Promise.all([
+  const [ledgerRows, rsvpAgg, withdrawalAgg, withdrawals] = await Promise.all([
+    db.ledgerEntry.findMany({
+      where: { eventId: event.id },
+      orderBy: { createdAt: "desc" },
+      take: 200,
+    }),
+    // Fallback for legacy RSVPs settled prior to LedgerEntry rollout
     db.rsvp.aggregate({
-      where: { eventId },
+      where: {
+        eventId: event.id,
+        status: { in: [RsvpStatus.CONFIRMED, RsvpStatus.APPROVED] },
+      },
       _sum: { amountPaid: true },
     }),
     db.eventWithdrawal.aggregate({
-      where: { eventId, status: { in: ["PENDING", "COMPLETED"] } },
+      where: { eventId: event.id, status: { in: ["PENDING", "COMPLETED"] } },
       _sum: { amount: true },
     }),
     db.eventWithdrawal.findMany({
-      where: { eventId },
+      where: { eventId: event.id },
       orderBy: { createdAt: "desc" },
     }),
   ]);
 
-  const grossCollected = rsvpAgg._sum.amountPaid || 0;
-  const platformFee = Math.round(grossCollected * 0.08);
-  const netEarnings = Math.max(0, grossCollected - platformFee);
-  const totalWithdrawn = withdrawalAgg._sum.amount || 0;
-  const availableBalance = Math.max(0, netEarnings - totalWithdrawn);
+  let grossCollected = 0;
+  let gatewayFees = 0;
+  let platformFees = 0;
+  let refundsTotal = 0;
+
+  if (ledgerRows.length > 0) {
+    for (const entry of ledgerRows) {
+      if (entry.type === LedgerEntryType.TICKET_SALE_GROSS) {
+        grossCollected += entry.amount;
+      } else if (entry.type === LedgerEntryType.GATEWAY_FEE) {
+        gatewayFees += Math.abs(entry.amount);
+      } else if (entry.type === LedgerEntryType.PLATFORM_FEE) {
+        platformFees += Math.abs(entry.amount);
+      } else if (entry.type === LedgerEntryType.REFUND_DEBIT) {
+        refundsTotal += Math.abs(entry.amount);
+      }
+    }
+  } else {
+    grossCollected = Math.round(rsvpAgg._sum.amountPaid || 0);
+    gatewayFees = Math.round(grossCollected * 0.05);
+    platformFees = Math.max(0, Math.round(grossCollected * 0.08) - gatewayFees);
+  }
+
+  const totalFees = gatewayFees + platformFees;
+  const netEarnings = Math.max(0, grossCollected - totalFees - refundsTotal);
+  const totalWithdrawn = Math.round(withdrawalAgg._sum.amount || 0);
+  const escrow = isEscrowReleased(event);
+
+  const rawRemaining = Math.max(0, netEarnings - totalWithdrawn);
+  const escrowHeld = escrow.released ? 0 : rawRemaining;
+  const availableBalance = escrow.released ? rawRemaining : 0;
+
   return {
     grossCollected,
-    platformFee,
+    gatewayFee: gatewayFees,
+    platformFee: totalFees,
+    eventsCityFee: platformFees,
     totalCollected: netEarnings,
     totalWithdrawn,
+    escrowHeld,
+    escrowReleased: escrow.released,
+    escrowReleaseAt: escrow.releaseAt.toISOString(),
     availableBalance,
     withdrawals,
   };
@@ -68,7 +117,7 @@ export async function GET(
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const balance = await computeEventBalance(event.id);
+    const balance = await computeEventBalance(event);
     return NextResponse.json({
       currency: event.currency,
       ...balance,
@@ -116,23 +165,45 @@ export async function POST(
     }
 
     const { amount, momoNumber, momoName, provider } = parsed.data;
+    const roundedAmount = Math.round(amount);
+    if (event.currency === "XAF" && roundedAmount < MIN_WITHDRAWAL_XAF) {
+      return NextResponse.json(
+        { error: `Minimum withdrawal amount is ${MIN_WITHDRAWAL_XAF.toLocaleString()} XAF.` },
+        { status: 400 }
+      );
+    }
 
-    // Atomic row-locked transaction prevents concurrent double-spend withdrawals
     const txResult = await prisma.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT id FROM "EventFlyer" WHERE id = ${event.id} FOR UPDATE`;
-      const balance = await computeEventBalance(event.id, tx);
+      const balance = await computeEventBalance(event, tx);
 
-      if (amount > balance.availableBalance) {
+      // Enforce 24h post-event escrow hold for non-admin organizers
+      const effectiveAvailable =
+        user.role === "ADMIN"
+          ? Math.max(balance.availableBalance, balance.escrowHeld)
+          : balance.availableBalance;
+
+      if (!balance.escrowReleased && user.role !== "ADMIN") {
         return {
           ok: false as const,
-          availableBalance: balance.availableBalance,
+          reason: "ESCROW" as const,
+          releaseAt: balance.escrowReleaseAt,
+          availableBalance: 0,
+        };
+      }
+
+      if (roundedAmount > effectiveAvailable) {
+        return {
+          ok: false as const,
+          reason: "INSUFFICIENT" as const,
+          availableBalance: effectiveAvailable,
         };
       }
 
       const withdrawal = await tx.eventWithdrawal.create({
         data: {
           eventId: event.id,
-          amount,
+          amount: roundedAmount,
           currency: event.currency,
           momoNumber,
           momoName,
@@ -144,7 +215,7 @@ export async function POST(
         },
       });
 
-      const updatedBalance = await computeEventBalance(event.id, tx);
+      const updatedBalance = await computeEventBalance(event, tx);
       return {
         ok: true as const,
         withdrawal,
@@ -153,6 +224,16 @@ export async function POST(
     });
 
     if (!txResult.ok) {
+      if (txResult.reason === "ESCROW") {
+        return NextResponse.json(
+          {
+            error: `Ticket funds are held safely in escrow until ${new Date(
+              txResult.releaseAt
+            ).toLocaleString()} (24 hours after event start).`,
+          },
+          { status: 400 }
+        );
+      }
       return NextResponse.json(
         {
           error: `Requested amount exceeds available balance (${txResult.availableBalance.toLocaleString()} ${event.currency})`,
@@ -165,7 +246,7 @@ export async function POST(
       actorId: user.id,
       eventId: event.id,
       action: "WITHDRAWAL_REQUESTED",
-      target: `${amount} ${event.currency} -> ${momoNumber} (${momoName})`,
+      target: `${roundedAmount} ${event.currency} -> ${momoNumber} (${momoName})`,
     });
 
     try {
@@ -185,7 +266,7 @@ export async function POST(
           sendWithdrawalRequestAdminEmail({
             to,
             eventTitle: event.title,
-            amount,
+            amount: roundedAmount,
             currency: event.currency,
             provider,
             momoNumber,

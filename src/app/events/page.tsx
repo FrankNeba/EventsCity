@@ -5,10 +5,15 @@ import { DiscoveryFeed } from "@/components/DiscoveryFeed";
 export const dynamic = "force-dynamic";
 
 export default async function UpcomingEventsPage() {
+  const now = new Date();
   const events = await prisma.eventFlyer.findMany({
     where: {
       status: { in: [EventStatus.PUBLISHED, EventStatus.ONGOING] },
       visibility: EventVisibility.PUBLIC,
+      OR: [
+        { endDate: { gte: now } },
+        { AND: [{ endDate: null }, { startDate: { gte: now } }] },
+      ],
     },
     orderBy: [{ isFeatured: "desc" }, { startDate: "asc" }],
     take: 60,

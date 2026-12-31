@@ -330,7 +330,7 @@ export function OrgWorkspaceClient({
                       : "bg-slate-100 text-slate-600 border border-slate-200"
                   }`}
                 >
-                  {org.subdomainActive ? "Subdomain Active" : "Subdomain Unlocks on 2K+ Plan"}
+                  {org.subdomainActive ? "Organization Pro / Subdomain Active" : "Unlock with Org Pro (10,000 XAF/mo)"}
                 </span>
               </div>
               <p className="text-sm text-slate-600 max-w-2xl">
@@ -348,6 +348,14 @@ export function OrgWorkspaceClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {!org.subdomainActive && isAdmin && (
+              <Link
+                href={`/pricing?orgId=${encodeURIComponent(org.id)}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs font-black transition-colors"
+              >
+                Activate Org Pro (10K/mo)
+              </Link>
+            )}
             <Link
               href={`/org/${org.slug}`}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition-colors"

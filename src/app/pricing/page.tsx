@@ -1,4 +1,3 @@
-import { EventStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getPayunitConfig } from "@/lib/payunit";
@@ -7,8 +6,7 @@ import { PayunitPlansClient } from "@/components/PayunitPlansClient";
 export const dynamic = "force-dynamic";
 
 async function loadPricingData(
-  user: { id: string; email: string; role: string } | null,
-  focusEventId?: string
+  user: { id: string; email: string; role: string } | null
 ) {
   const plans = await prisma.pricingPlan.findMany({
     where: { isActive: true },
@@ -22,14 +20,30 @@ async function loadPricingData(
     planCode: string;
     status: string;
   }> = [];
-  let activeFreeEventsCount = 0;
+
+  let userOrgs: Array<{
+    id: string;
+    name: string;
+    slug: string;
+    subdomainActive: boolean;
+    proExpiresAt: string | null;
+  }> = [];
 
   if (user) {
-    const now = new Date();
-    const [memberships, adminInvites, otherActiveFree] = await Promise.all([
+    const [memberships, adminInvites] = await Promise.all([
       prisma.organizationMember.findMany({
         where: { userId: user.id, role: { in: ["OWNER", "ADMIN", "MANAGER"] } },
-        select: { organizationId: true },
+        include: {
+          organization: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              subdomainActive: true,
+              proExpiresAt: true,
+            },
+          },
+        },
       }),
       prisma.eventInvite.findMany({
         where: {
@@ -39,29 +53,20 @@ async function loadPricingData(
         },
         select: { eventId: true },
       }),
-      prisma.eventFlyer.count({
-        where: {
-          authorId: user.id,
-          ...(focusEventId ? { id: { not: focusEventId } } : {}),
-          planCode: "FREE_LAUNCH",
-          status: {
-            notIn: [
-              EventStatus.CANCELLED,
-              EventStatus.COMPLETED,
-              EventStatus.ARCHIVED,
-            ],
-          },
-          OR: [
-            { endDate: { gte: now } },
-            { AND: [{ endDate: null }, { startDate: { gte: now } }] },
-          ],
-        },
-      }),
     ]);
 
-    activeFreeEventsCount = otherActiveFree;
     const orgIds = memberships.map((m) => m.organizationId);
     const invitedIds = adminInvites.map((i) => i.eventId);
+
+    userOrgs = memberships.map((m) => ({
+      id: m.organization.id,
+      name: m.organization.name,
+      slug: m.organization.slug,
+      subdomainActive: m.organization.subdomainActive,
+      proExpiresAt: m.organization.proExpiresAt
+        ? m.organization.proExpiresAt.toISOString()
+        : null,
+    }));
 
     userEvents = await prisma.eventFlyer.findMany({
       where:
@@ -80,24 +85,19 @@ async function loadPricingData(
     });
   }
 
-  return { plans, userEvents, activeFreeEventsCount };
+  return { plans, userEvents, userOrgs };
 }
 
 export default async function PricingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ eventId?: string; created?: string }>;
+  searchParams: Promise<{ eventId?: string; orgId?: string; created?: string }>;
 }) {
   const sp = await searchParams;
   const user = await getSessionUser();
   const payunit = getPayunitConfig();
 
-  const { plans, userEvents, activeFreeEventsCount } = await loadPricingData(
-    user,
-    sp.eventId
-  );
-
-  const canContinueFree = !user || user.role === "ADMIN" || activeFreeEventsCount < 3;
+  const { plans, userEvents, userOrgs } = await loadPricingData(user);
 
   return (
     <PayunitPlansClient
@@ -108,10 +108,10 @@ export default async function PricingPage({
       isAuthenticated={Boolean(user)}
       isAdmin={user?.role === "ADMIN"}
       userEvents={userEvents}
+      userOrgs={userOrgs}
       initialEventId={sp.eventId}
+      initialOrgId={sp.orgId}
       justCreated={sp.created === "1"}
-      canContinueFree={canContinueFree}
-      activeFreeEventsCount={activeFreeEventsCount}
     />
   );
 }

@@ -21,7 +21,8 @@ export async function GET(req: NextRequest) {
       paidEventsCount,
       rsvpsCount,
       campaignsCount,
-      revenueAgg,
+      planRevenueAgg,
+      ticketRevenueAgg,
       visits30dCount,
       visitsAllTimeCount,
       countries30dRows,
@@ -40,9 +41,21 @@ export async function GET(req: NextRequest) {
       prisma.paymentTransaction.aggregate({
         where: {
           status: PaymentStatus.SUCCESS,
+          currency: "XAF",
+          planCode: { not: "EVENT_TICKET" },
           provider: { notIn: ["ADMIN_BYPASS", "ADMIN_ADJUSTMENT"] },
         },
         _sum: { amount: true },
+        _count: { _all: true },
+      }),
+      prisma.paymentTransaction.aggregate({
+        where: {
+          status: PaymentStatus.SUCCESS,
+          currency: "XAF",
+          planCode: "EVENT_TICKET",
+          provider: { notIn: ["ADMIN_BYPASS", "ADMIN_ADJUSTMENT"] },
+        },
+        _sum: { amount: true, platformFee: true, gatewayFee: true },
         _count: { _all: true },
       }),
       prisma.webVisit.count({ where: { createdAt: { gte: thirtyDaysAgo } } }),
@@ -65,6 +78,12 @@ export async function GET(req: NextRequest) {
       prisma.eventWithdrawal.count({ where: { status: "PENDING" } }),
     ]);
 
+    const planRevenueXaf = planRevenueAgg._sum.amount || 0;
+    const ticketGmvXaf = ticketRevenueAgg._sum.amount || 0;
+    const ticketPlatformMarginXaf =
+      ticketRevenueAgg._sum.platformFee ?? Math.round(ticketGmvXaf * 0.03);
+    const totalRevenueXaf = planRevenueXaf + ticketPlatformMarginXaf;
+
     return NextResponse.json({
       stats: {
         usersCount,
@@ -76,8 +95,12 @@ export async function GET(req: NextRequest) {
         paidEventsCount,
         rsvpsCount,
         campaignsCount,
-        totalRevenueXaf: revenueAgg._sum.amount || 0,
-        paidTransactionsCount: revenueAgg._count._all || 0,
+        totalRevenueXaf,
+        planRevenueXaf,
+        ticketGmvXaf,
+        ticketPlatformMarginXaf,
+        paidTransactionsCount:
+          (planRevenueAgg._count._all || 0) + (ticketRevenueAgg._count._all || 0),
         visits30dCount,
         visitsAllTimeCount,
         uniqueVisitors30d: Number(countries30dRows[0]?.unique_visitors || 0),

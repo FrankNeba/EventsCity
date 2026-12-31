@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import { PaymentStatus } from "@prisma/client";
 
+const PAYUNIT_TIMEOUT_MS = 12_000;
+
 export interface PayunitConfig {
   apiKey: string;
   apiUser: string;
@@ -65,6 +67,20 @@ function buildBasicAuthHeader(apiUser: string, apiPassword: string): string {
   return `Basic ${encoded}`;
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = PAYUNIT_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface PayunitInitRequest {
   transactionId: string;
   totalAmount: number;
@@ -72,6 +88,7 @@ export interface PayunitInitRequest {
   returnUrl?: string;
   notifyUrl?: string;
   paymentCountry?: string;
+  description?: string;
 }
 
 export interface PayunitInitResult {
@@ -90,21 +107,23 @@ export async function initializePayunitGateway(
   const returnUrl = params.returnUrl || cfg.returnUrl;
   const notifyUrl = params.notifyUrl || cfg.notifyUrl;
 
-  // When PayUnit credentials are placeholders or payments are in free launch mode,
-  // return a deterministic sandbox-ready response without failing.
   if (!cfg.isConfigured) {
     return {
       success: true,
       simulated: true,
-      checkoutUrl: `${returnUrl}?tx=${encodeURIComponent(params.transactionId)}&mode=sandbox_ready`,
+      checkoutUrl: `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}tx=${encodeURIComponent(
+        params.transactionId
+      )}&mode=sandbox_ready`,
       payunitTransactionId: `PU_SIM_${params.transactionId}`,
       raw: {
         status: "SUCCESS",
         statusCode: 200,
-        message: "PayUnit backend ready (placeholder credentials detected — running in local sandbox simulation)",
+        message:
+          "PayUnit sandbox simulation — configure real PAYUNIT_API_* credentials for live MoMo/OM checkout",
         data: {
           transaction_id: params.transactionId,
-          transaction_url: `${returnUrl}?tx=${encodeURIComponent(params.transactionId)}&mode=sandbox_ready`,
+          total_amount: params.totalAmount,
+          currency: params.currency,
           mode: cfg.mode,
         },
       },
@@ -112,92 +131,154 @@ export async function initializePayunitGateway(
   }
 
   const endpoint = `${cfg.baseUrl}/api/gateway/initialize`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "User-Agent": "EventsCity/1.0",
-      Authorization: buildBasicAuthHeader(cfg.apiUser, cfg.apiPassword),
-      "x-api-key": cfg.apiKey,
-      mode: cfg.mode,
-    },
-    body: JSON.stringify({
-      total_amount: params.totalAmount,
-      currency: params.currency,
-      transaction_id: params.transactionId,
-      return_url: returnUrl,
-      notify_url: notifyUrl,
-      payment_country: params.paymentCountry || "CM",
-    }),
-  });
+  try {
+    const response = await fetchWithTimeout(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": "EventsCity/2.0",
+        Authorization: buildBasicAuthHeader(cfg.apiUser, cfg.apiPassword),
+        "x-api-key": cfg.apiKey,
+        mode: cfg.mode,
+      },
+      body: JSON.stringify({
+        total_amount: Math.round(params.totalAmount),
+        currency: params.currency,
+        transaction_id: params.transactionId,
+        return_url: returnUrl,
+        notify_url: notifyUrl,
+        payment_country: params.paymentCountry || "CM",
+        ...(params.description ? { description: params.description.slice(0, 140) } : {}),
+      }),
+    });
 
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  const nested = (data.data as Record<string, unknown> | undefined) || {};
-  const checkoutUrl =
-    (nested.transaction_url as string | undefined) ||
-    (data.transaction_url as string | undefined) ||
-    "";
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    const nested = (data.data as Record<string, unknown> | undefined) || {};
+    const checkoutUrl =
+      (nested.transaction_url as string | undefined) ||
+      (data.transaction_url as string | undefined) ||
+      "";
 
-  if (!response.ok || !checkoutUrl) {
+    if (!response.ok || !checkoutUrl) {
+      return {
+        success: false,
+        simulated: false,
+        checkoutUrl: "",
+        raw: data,
+        message:
+          (data.message as string | undefined) ||
+          `PayUnit gateway error (${response.status})`,
+      };
+    }
+
+    return {
+      success: true,
+      simulated: false,
+      checkoutUrl,
+      payunitTransactionId:
+        (nested.t_id as string | undefined) ||
+        (nested.transaction_id as string | undefined),
+      raw: data,
+    };
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === "AbortError";
     return {
       success: false,
       simulated: false,
       checkoutUrl: "",
-      raw: data,
-      message: (data.message as string | undefined) || `PayUnit gateway error (${response.status})`,
+      raw: { error: isTimeout ? "PAYUNIT_TIMEOUT" : "PAYUNIT_NETWORK_ERROR" },
+      message: isTimeout
+        ? "Payment gateway timed out. Please try again in a moment."
+        : "Could not reach payment gateway. Please check your connection and try again.",
     };
   }
-
-  return {
-    success: true,
-    simulated: false,
-    checkoutUrl,
-    payunitTransactionId: (nested.t_id as string | undefined) || (nested.transaction_id as string | undefined),
-    raw: data,
-  };
 }
 
-export async function verifyPayunitStatus(transactionId: string): Promise<{
+export interface PayunitVerifyResult {
   status: PaymentStatus;
+  returnedAmount?: number;
+  returnedCurrency?: string;
+  paymentChannel?: string;
   raw: Record<string, unknown>;
   simulated: boolean;
-}> {
+  networkError?: boolean;
+}
+
+export async function verifyPayunitStatus(
+  transactionId: string
+): Promise<PayunitVerifyResult> {
   const cfg = getPayunitConfig();
   if (!cfg.isConfigured) {
     return {
       status: PaymentStatus.PENDING,
       simulated: true,
       raw: {
-        message: "PayUnit sandbox simulation — configure real PAYUNIT_API_* keys for live status polling",
+        message:
+          "PayUnit sandbox simulation — configure real PAYUNIT_API_* keys for live status polling",
         transaction_id: transactionId,
       },
     };
   }
 
-  const endpoint = `${cfg.baseUrl}/api/gateway/paymentstatus/${encodeURIComponent(transactionId)}`;
-  const response = await fetch(endpoint, {
-    method: "GET",
-    headers: {
-      Accept: "application/json",
-      "User-Agent": "EventsCity/1.0",
-      Authorization: buildBasicAuthHeader(cfg.apiUser, cfg.apiPassword),
-      "x-api-key": cfg.apiKey,
-      mode: cfg.mode,
-    },
-  });
+  const endpoint = `${cfg.baseUrl}/api/gateway/paymentstatus/${encodeURIComponent(
+    transactionId
+  )}`;
+  try {
+    const response = await fetchWithTimeout(endpoint, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        "User-Agent": "EventsCity/2.0",
+        Authorization: buildBasicAuthHeader(cfg.apiUser, cfg.apiPassword),
+        "x-api-key": cfg.apiKey,
+        mode: cfg.mode,
+      },
+    });
 
-  const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  const nested = (data.data as Record<string, unknown> | undefined) || {};
-  const rawStatus = String(
-    nested.transaction_status || data.transaction_status || data.status || "PENDING"
-  );
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    const nested = (data.data as Record<string, unknown> | undefined) || {};
+    const rawStatus = String(
+      nested.transaction_status || data.transaction_status || data.status || "PENDING"
+    );
 
-  return {
-    status: mapPayunitStatus(rawStatus),
-    raw: data,
-    simulated: false,
-  };
+    const rawAmount =
+      nested.transaction_amount ??
+      nested.total_amount ??
+      data.transaction_amount ??
+      data.total_amount;
+    const parsedAmount =
+      rawAmount !== undefined && rawAmount !== null && !Number.isNaN(Number(rawAmount))
+        ? Math.round(Number(rawAmount))
+        : undefined;
+
+    const rawCurrency =
+      (nested.transaction_currency as string | undefined) ||
+      (nested.currency as string | undefined) ||
+      (data.currency as string | undefined);
+
+    const paymentChannel =
+      (nested.transaction_gateway as string | undefined) ||
+      (nested.payment_gateway as string | undefined) ||
+      (data.payment_gateway as string | undefined);
+
+    return {
+      status: mapPayunitStatus(rawStatus),
+      returnedAmount: parsedAmount,
+      returnedCurrency: rawCurrency ? rawCurrency.toUpperCase() : undefined,
+      paymentChannel,
+      raw: data,
+      simulated: false,
+    };
+  } catch (err) {
+    console.error("PayUnit status verify error:", err);
+    return {
+      status: PaymentStatus.PENDING,
+      raw: { error: "PAYUNIT_VERIFY_NETWORK_ERROR" },
+      simulated: false,
+      networkError: true,
+    };
+  }
 }
 
 export function mapPayunitStatus(rawStatus: string): PaymentStatus {
@@ -213,6 +294,9 @@ export function mapPayunitStatus(rawStatus: string): PaymentStatus {
   }
   if (["EXPIRED", "TIMEOUT"].includes(normalized)) {
     return PaymentStatus.EXPIRED;
+  }
+  if (["REFUNDED", "REVERSED"].includes(normalized)) {
+    return PaymentStatus.REFUNDED;
   }
   return PaymentStatus.PENDING;
 }
@@ -248,13 +332,12 @@ export function verifyPayunitWebhookSignature(
     }
   }
 
-  // No real webhook secret configured:
-  // If PayUnit API is live-configured, we still verify status server-to-server in the webhook handler.
+  // If PayUnit API is live-configured without a webhook secret, we still verify
+  // transaction status & amount strictly server-to-server inside the rate-limited webhook handler.
   if (cfg.isConfigured) {
     return { valid: true };
   }
 
-  // Simulated sandbox mode: NEVER allow unsigned forged webhooks in production!
   if (process.env.NODE_ENV === "production") {
     return {
       valid: false,
@@ -262,6 +345,5 @@ export function verifyPayunitWebhookSignature(
     };
   }
 
-  // Dev/test simulation only
   return { valid: true };
 }

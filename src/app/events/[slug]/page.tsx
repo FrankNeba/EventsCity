@@ -5,6 +5,7 @@ import { CampaignStatus, EventStatus, EventVisibility } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { getEventWithAccess } from "@/lib/permissions";
+import { isOrganizationProActive } from "@/lib/plans";
 import { EventDetailClient } from "@/components/EventDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -12,7 +13,9 @@ export const dynamic = "force-dynamic";
 function getSiteOrigin() {
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "").replace(/\/+$/, "");
   if (appUrl.startsWith("https://")) return appUrl;
-  const root = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "eventscity.online").split(":")[0].trim();
+  const root = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "eventscity.online")
+    .split(":")[0]
+    .trim();
   return `https://${root}`;
 }
 
@@ -31,7 +34,7 @@ async function resolveRequestOrigin(): Promise<string> {
       return `${proto}://${host}`;
     }
   } catch {
-    // Fallback to configured origin
+    // Fallback
   }
   return getSiteOrigin();
 }
@@ -52,12 +55,14 @@ export async function generateMetadata({
       title: true,
       tagline: true,
       description: true,
-      category: true,
       visibility: true,
       coverImageUrl: true,
       startDate: true,
       city: true,
       isOnline: true,
+      isFree: true,
+      ticketPrice: true,
+      currency: true,
       organizerName: true,
     },
   });
@@ -73,24 +78,31 @@ export async function generateMetadata({
     day: "numeric",
     year: "numeric",
   });
-  const locationLabel = event.isOnline ? "Online" : event.city || "Live Event";
-  const rawDesc = (event.description || "").replace(/\s+/g, " ").trim();
-  const description =
-    rawDesc ||
-    event.tagline ||
-    `${event.title} • ${dateLabel} (${locationLabel}) by ${event.organizerName}`;
+  const priceLabel =
+    !event.isFree && event.ticketPrice > 0
+      ? `${Math.round(event.ticketPrice).toLocaleString()} ${event.currency}`
+      : "Free Registration";
+  const rawDesc = (event.tagline || event.description || "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 160);
+  const description = `${priceLabel} • ${dateLabel} — ${rawDesc}`;
 
+  // Always preview the actual event flyer across WhatsApp, Facebook, X, Telegram & LinkedIn
   const rawCover = (event.coverImageUrl || "").trim();
-  const isDataUri = rawCover.startsWith("data:");
-  const isWebp = /\.webp(\?|$)/i.test(rawCover);
-  const ogFallbackUrl = `${origin}/events/${event.slug}/opengraph-image`;
+  const isDirectOgImage =
+    Boolean(rawCover) &&
+    !rawCover.startsWith("data:") &&
+    !/\.webp(\?|$)/i.test(rawCover);
 
-  const imageUrl =
-    rawCover && !isDataUri && !isWebp
-      ? rawCover.startsWith("http://") || rawCover.startsWith("https://")
-        ? rawCover
-        : `${origin}${rawCover.startsWith("/") ? "" : "/"}${rawCover}`
-      : ogFallbackUrl;
+  const directFlyerUrl = isDirectOgImage
+    ? rawCover.startsWith("http://") || rawCover.startsWith("https://")
+      ? rawCover
+      : `${origin}${rawCover.startsWith("/") ? "" : "/"}${rawCover}`
+    : null;
+
+  const ogRenderUrl = `${origin}/events/${event.slug}/opengraph-image`;
+  const primaryImageUrl = directFlyerUrl || ogRenderUrl;
 
   const isPrivate = event.visibility !== EventVisibility.PUBLIC;
 
@@ -100,26 +112,35 @@ export async function generateMetadata({
     description,
     ...(isPrivate ? { robots: { index: false, follow: false } } : {}),
     openGraph: {
-      title: `${event.title} — ${dateLabel}`,
+      title: event.title,
       description,
       url: pageUrl,
       siteName: "EventsCity",
       type: "website",
       images: [
         {
-          url: imageUrl,
-          secureUrl: imageUrl.startsWith("https://") ? imageUrl : undefined,
-          width: 1200,
-          height: 630,
-          alt: `${event.title} Flyer`,
+          url: primaryImageUrl,
+          secureUrl: primaryImageUrl.startsWith("https://") ? primaryImageUrl : undefined,
+          alt: `${event.title} Event Flyer`,
         },
+        ...(directFlyerUrl
+          ? [
+              {
+                url: ogRenderUrl,
+                secureUrl: ogRenderUrl.startsWith("https://") ? ogRenderUrl : undefined,
+                width: 1200,
+                height: 630,
+                alt: `${event.title} Event Flyer`,
+              },
+            ]
+          : []),
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${event.title} — ${dateLabel}`,
+      title: event.title,
       description,
-      images: [imageUrl],
+      images: [primaryImageUrl],
     },
   };
 }
@@ -147,7 +168,13 @@ export default async function EventDetailPage({
           slug: true,
           brandColor: true,
           secondaryColor: true,
+          proExpiresAt: true,
+          subdomainActive: true,
         },
+      },
+      ticketTiers: {
+        where: { isActive: true },
+        orderBy: { sortOrder: "asc" },
       },
       speakers: { orderBy: { sortOrder: "asc" } },
       sponsors: { orderBy: { sortOrder: "asc" } },
@@ -170,8 +197,6 @@ export default async function EventDetailPage({
 
   const sessionUser = await getSessionUser();
 
-  // DRAFT events remain strictly restricted to authorized organizers/staff/admins.
-  // PRIVATE events are hidden from all platform listings/feeds/search engines and accessible only via direct link.
   if (event.status === "DRAFT") {
     const { access } = await getEventWithAccess(
       event.id,
@@ -183,7 +208,6 @@ export default async function EventDetailPage({
     }
   }
 
-  // Run view increment, optional referral click, bookmark lookup, and org events in parallel
   const [, , bm, orgEvents] = await Promise.all([
     prisma.eventFlyer.update({
       where: { id: event.id },
@@ -211,7 +235,9 @@ export default async function EventDetailPage({
           where: {
             organizationId: event.organizationId,
             id: { not: event.id },
-            status: { in: [EventStatus.PUBLISHED, EventStatus.ONGOING, EventStatus.COMPLETED] },
+            status: {
+              in: [EventStatus.PUBLISHED, EventStatus.ONGOING, EventStatus.COMPLETED],
+            },
             visibility: EventVisibility.PUBLIC,
           },
           orderBy: { startDate: "asc" },
@@ -256,22 +282,83 @@ export default async function EventDetailPage({
       .map((e) => ({ ...e, startDate: e.startDate.toISOString() }));
   }
 
+  // SECURITY: Never expose `onlineUrl` or `attendanceCode` in public event payloads.
+  // Online meeting links unlock strictly through the personal `/join/[token]` check-in gate.
   const serialized = {
-    ...event,
-    viewsCount: event.viewsCount + 1,
+    id: event.id,
+    slug: event.slug,
+    title: event.title,
+    tagline: event.tagline,
+    description: event.description,
+    category: event.category,
+    format: event.format,
+    status: event.status,
+    theme: event.theme,
+    layout: event.layout,
+    accentColor: event.accentColor,
+    secondaryColor: event.secondaryColor,
+    coverImageUrl: event.coverImageUrl,
+    flyerBadge: event.flyerBadge,
     startDate: event.startDate.toISOString(),
     endDate: event.endDate ? event.endDate.toISOString() : null,
-    createdAt: event.createdAt.toISOString(),
-    updatedAt: event.updatedAt.toISOString(),
+    timezone: event.timezone,
+    isOnline: event.isOnline,
+    venueName: event.venueName,
+    address: event.address,
+    city: event.city,
+    country: event.country,
+    hasOnlineLink: Boolean(event.onlineUrl),
+    isFree: event.isFree,
+    ticketPrice: event.ticketPrice,
+    currency: event.currency,
+    feeMode: event.feeMode,
+    isOrgPro: isOrganizationProActive(event.organization),
+    capacity: event.capacity,
+    registrationOpen: event.registrationOpen,
+    approvalRequired: event.approvalRequired,
+    certificateEnabled: event.certificateEnabled,
+    organizerName: event.organizerName,
+    organizerEmail: event.organizerEmail,
+    organizerPhone: event.organizerPhone,
+    websiteUrl: event.websiteUrl,
+    tags: event.tags,
+    viewsCount: event.viewsCount + 1,
+    sharesCount: event.sharesCount,
+    organization: event.organization
+      ? {
+          id: event.organization.id,
+          name: event.organization.name,
+          slug: event.organization.slug,
+          brandColor: event.organization.brandColor,
+          secondaryColor: event.organization.secondaryColor,
+        }
+      : null,
+    ticketTiers: event.ticketTiers.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description,
+      price: t.price,
+      currency: t.currency,
+      quantity: t.quantity,
+    })),
+    speakers: event.speakers,
+    sponsors: event.sponsors,
+    sessions: event.sessions,
     announcements: event.announcements.map((a) => ({
       ...a,
       createdAt: a.createdAt.toISOString(),
     })),
+    registrationFields: event.registrationFields,
     campaigns: event.campaigns.map((c) => ({
-      ...c,
-      createdAt: c.createdAt.toISOString(),
-      updatedAt: c.updatedAt.toISOString(),
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      headline: c.headline,
+      subheadline: c.subheadline,
+      accentColor: c.accentColor,
+      generationsCount: c.generationsCount,
     })),
+    _count: event._count,
   };
 
   return (

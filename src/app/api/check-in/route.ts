@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -11,7 +12,7 @@ import {
 
 const checkInSchema = z.object({
   eventId: z.string().min(1),
-  tokenOrRef: z.string().trim().min(2, "Ticket token or reference code is required"),
+  tokenOrRef: z.string().trim().min(2, "Ticket token, reference, phone, or email is required"),
   gate: z.string().trim().max(60).default("Main Gate"),
 });
 
@@ -37,10 +38,78 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Event not found" }, { status: 404 });
     }
     if (!canCheckIn(access)) {
-      return NextResponse.json({ error: "Forbidden: check-in permission required" }, { status: 403 });
+      return NextResponse.json(
+        { error: "Forbidden: check-in permission required" },
+        { status: 403 }
+      );
     }
 
+    const now = new Date();
+
     const result = await prisma.$transaction(async (tx) => {
+      // 1. First look up individual Ticket (supports multi-pass orders checking in separately!)
+      const ticket = await tx.ticket.findFirst({
+        where: {
+          eventId: event.id,
+          OR: [
+            { ticketToken: { equals: tokenOrRef, mode: "insensitive" } },
+            { referenceCode: { equals: tokenOrRef, mode: "insensitive" } },
+          ],
+        },
+        include: { rsvp: true },
+      });
+
+      if (ticket) {
+        if (ticket.rsvp.status !== "CONFIRMED" && ticket.rsvp.status !== "APPROVED") {
+          return { kind: "INVALID_STATUS" as const, rsvp: ticket.rsvp };
+        }
+        if (ticket.checkedInAt) {
+          return {
+            kind: "ALREADY_CHECKED_IN" as const,
+            rsvp: ticket.rsvp,
+            checkedInAt: ticket.checkedInAt,
+            checkInGate: ticket.checkInGate,
+          };
+        }
+
+        const certCode =
+          event.certificateEnabled && !ticket.certificateCode
+            ? `CERT-${crypto.randomBytes(4).toString("hex").toUpperCase()}`
+            : ticket.certificateCode;
+
+        await tx.ticket.update({
+          where: { id: ticket.id },
+          data: {
+            checkedInAt: now,
+            checkedInBy: user.name,
+            checkInGate: gate,
+            attendanceVerifiedAt: now,
+            ...(event.certificateEnabled
+              ? {
+                  certificateCode: certCode,
+                  certificateIssuedAt: ticket.certificateIssuedAt || now,
+                }
+              : {}),
+          },
+        });
+
+        const updatedRsvp = await tx.rsvp.update({
+          where: { id: ticket.rsvp.id },
+          data: {
+            checkedInAt: ticket.rsvp.checkedInAt || now,
+            checkedInBy: ticket.rsvp.checkedInBy || user.name,
+            checkInGate: ticket.rsvp.checkInGate || gate,
+          },
+        });
+
+        return {
+          kind: "SUCCESS" as const,
+          rsvp: updatedRsvp,
+          ticketNumber: ticket.ticketNumber,
+        };
+      }
+
+      // 2. Fallback: look up by RSVP token / ref / email / phone
       const rsvp = await tx.rsvp.findFirst({
         where: {
           eventId: event.id,
@@ -48,6 +117,7 @@ export async function POST(req: NextRequest) {
             { ticketToken: { equals: tokenOrRef, mode: "insensitive" } },
             { referenceCode: { equals: tokenOrRef, mode: "insensitive" } },
             { guestEmail: tokenOrRef.toLowerCase() },
+            { guestPhone: { contains: tokenOrRef, mode: "insensitive" } },
           ],
         },
       });
@@ -61,19 +131,51 @@ export async function POST(req: NextRequest) {
       }
 
       if (rsvp.checkedInAt) {
-        return { kind: "ALREADY_CHECKED_IN" as const, rsvp };
+        return {
+          kind: "ALREADY_CHECKED_IN" as const,
+          rsvp,
+          checkedInAt: rsvp.checkedInAt,
+          checkInGate: rsvp.checkInGate,
+        };
       }
 
       const updated = await tx.rsvp.update({
         where: { id: rsvp.id },
         data: {
-          checkedInAt: new Date(),
+          checkedInAt: now,
           checkedInBy: user.name,
           checkInGate: gate,
         },
       });
 
-      return { kind: "SUCCESS" as const, rsvp: updated };
+      // Also mark first ticket if one exists
+      const firstTicket = await tx.ticket.findFirst({
+        where: { rsvpId: rsvp.id, checkedInAt: null },
+        orderBy: { ticketNumber: "asc" },
+      });
+      if (firstTicket) {
+        const certCode =
+          event.certificateEnabled && !firstTicket.certificateCode
+            ? `CERT-${crypto.randomBytes(4).toString("hex").toUpperCase()}`
+            : firstTicket.certificateCode;
+        await tx.ticket.update({
+          where: { id: firstTicket.id },
+          data: {
+            checkedInAt: now,
+            checkedInBy: user.name,
+            checkInGate: gate,
+            attendanceVerifiedAt: now,
+            ...(event.certificateEnabled
+              ? {
+                  certificateCode: certCode,
+                  certificateIssuedAt: firstTicket.certificateIssuedAt || now,
+                }
+              : {}),
+          },
+        });
+      }
+
+      return { kind: "SUCCESS" as const, rsvp: updated, ticketNumber: 1 };
     });
 
     if (result.kind === "NOT_FOUND") {
@@ -96,7 +198,9 @@ export async function POST(req: NextRequest) {
     if (result.kind === "ALREADY_CHECKED_IN") {
       return NextResponse.json(
         {
-          error: `Already checked in at ${result.rsvp.checkedInAt?.toLocaleString()} (${result.rsvp.checkInGate || "Main Gate"}).`,
+          error: `Already checked in at ${result.checkedInAt?.toLocaleString()} (${
+            result.checkInGate || "Main Gate"
+          }).`,
           alreadyCheckedIn: true,
           rsvp: result.rsvp,
         },
@@ -115,14 +219,14 @@ export async function POST(req: NextRequest) {
         eventId: event.id,
         action: "ATTENDEE_CHECKED_IN",
         target: result.rsvp.id,
-        metadata: { gate, guestName: result.rsvp.guestName },
+        metadata: { gate, guestName: result.rsvp.guestName, ticketNumber: result.ticketNumber },
       }),
     ]);
 
     return NextResponse.json({
       ok: true,
       rsvp: result.rsvp,
-      message: `${result.rsvp.guestName} checked in successfully.`,
+      message: `${result.rsvp.guestName} (Pass #${result.ticketNumber}) checked in successfully.`,
     });
   } catch (error) {
     console.error("POST /api/check-in error:", error);

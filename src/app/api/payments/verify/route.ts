@@ -1,63 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PaymentStatus, RsvpStatus } from "@prisma/client";
+import { PaymentStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { verifyPayunitStatus } from "@/lib/payunit";
-import { planEnablesFeatured, planEnablesSubdomain } from "@/lib/plans";
-import { getClientIp } from "@/lib/security";
+import { finalizePaymentTransaction } from "@/lib/payment-fulfillment";
+import { getCanonicalOrigin, getClientIp } from "@/lib/security";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit";
-
-async function finalizePaidRsvpIfApplicable(tx: {
-  id: string;
-  eventId: string | null;
-  planCode: string | null;
-  amount: number;
-  status: PaymentStatus;
-  metadata: unknown;
-}) {
-  if (tx.status !== PaymentStatus.SUCCESS) return null;
-  const meta = (tx.metadata as Record<string, unknown> | null) || {};
-  const rsvpId = typeof meta.rsvpId === "string" ? meta.rsvpId : null;
-  if (!rsvpId) {
-    if (tx.eventId && tx.planCode && tx.planCode !== "EVENT_TICKET") {
-      const ev = await prisma.eventFlyer
-        .update({
-          where: { id: tx.eventId },
-          data: {
-            planCode: tx.planCode,
-            ...(planEnablesFeatured(tx.planCode) ? { isFeatured: true } : {}),
-          },
-          select: { organizationId: true },
-        })
-        .catch(() => null);
-      if (planEnablesSubdomain(tx.planCode) && ev?.organizationId) {
-        await prisma.organization
-          .update({
-            where: { id: ev.organizationId },
-            data: { subdomainActive: true },
-          })
-          .catch(() => {});
-      }
-    }
-    return null;
-  }
-
-  const existing = await prisma.rsvp.findUnique({ where: { id: rsvpId } });
-  if (!existing) return null;
-
-  const approvalRequired = Boolean(meta.approvalRequired);
-  const targetStatus = approvalRequired ? RsvpStatus.PENDING : RsvpStatus.CONFIRMED;
-  if (existing.amountPaid >= tx.amount && existing.status === targetStatus) {
-    return existing;
-  }
-
-  return prisma.rsvp.update({
-    where: { id: rsvpId },
-    data: {
-      amountPaid: tx.amount,
-      status: targetStatus,
-    },
-  });
-}
 
 export async function GET(req: NextRequest) {
   try {
@@ -76,38 +23,69 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "transactionId is required" }, { status: 400 });
     }
 
-    let tx = await prisma.paymentTransaction.findUnique({
+    const existing = await prisma.paymentTransaction.findUnique({
       where: { transactionId },
     });
-    if (!tx) {
+    if (!existing) {
       return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
     }
 
     let simulated = false;
-    if (tx.status === PaymentStatus.PENDING) {
+    let nextStatus = existing.status;
+    let returnedAmount: number | undefined;
+    let returnedCurrency: string | undefined;
+    let paymentChannel: string | undefined;
+
+    if (existing.status === PaymentStatus.PENDING) {
+      // Check if reservation expired before calling gateway
       const check = await verifyPayunitStatus(transactionId);
       simulated = check.simulated;
-      if (!check.simulated && check.status !== tx.status) {
-        tx = await prisma.paymentTransaction.update({
-          where: { id: tx.id },
-          data: {
-            status: check.status,
-            paidAt: check.status === PaymentStatus.SUCCESS ? new Date() : null,
-          },
-        });
+      if (!check.simulated && !check.networkError) {
+        nextStatus = check.status;
+        returnedAmount = check.returnedAmount;
+        returnedCurrency = check.returnedCurrency;
+        paymentChannel = check.paymentChannel;
+      }
+      if (
+        nextStatus === PaymentStatus.PENDING &&
+        existing.expiresAt &&
+        existing.expiresAt.getTime() < Date.now()
+      ) {
+        nextStatus = PaymentStatus.EXPIRED;
       }
     }
 
-    const rsvp = await finalizePaidRsvpIfApplicable(tx);
+    const finalized = await finalizePaymentTransaction({
+      transactionId,
+      nextStatus,
+      returnedAmount,
+      returnedCurrency,
+      paymentChannel,
+      origin: getCanonicalOrigin(req),
+    });
 
-    // Return sanitized receipt fields only (never expose rawInitResponse, rawWebhookPayload, or internal metadata)
+    if (!finalized.ok || !finalized.transaction) {
+      return NextResponse.json(
+        { error: finalized.error || "Verification failed" },
+        { status: finalized.amountMismatch ? 400 : 404 }
+      );
+    }
+
+    const tx = finalized.transaction;
+    const rsvp = finalized.rsvp;
+
     return NextResponse.json({
       transaction: {
         id: tx.id,
         transactionId: tx.transactionId,
         eventId: tx.eventId,
+        organizationId: tx.organizationId,
         planCode: tx.planCode,
         amount: tx.amount,
+        grossAmount: tx.grossAmount,
+        gatewayFee: tx.gatewayFee,
+        platformFee: tx.platformFee,
+        netOrganizerAmount: tx.netOrganizerAmount,
         currency: tx.currency,
         provider: tx.provider,
         paymentChannel: tx.paymentChannel,
@@ -122,9 +100,17 @@ export async function GET(req: NextRequest) {
             ticketToken: rsvp.ticketToken,
             guestName: rsvp.guestName,
             guestEmail: rsvp.guestEmail,
+            guestPhone: rsvp.guestPhone,
             ticketCount: rsvp.ticketCount,
             amountPaid: rsvp.amountPaid,
             status: rsvp.status,
+            tickets: rsvp.tickets.map((t) => ({
+              id: t.id,
+              ticketNumber: t.ticketNumber,
+              ticketToken: t.ticketToken,
+              referenceCode: t.referenceCode,
+              holderName: t.holderName,
+            })),
           }
         : null,
       simulated,

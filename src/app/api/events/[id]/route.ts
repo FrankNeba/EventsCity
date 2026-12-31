@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { EventFormat, EventStatus, EventVisibility, Prisma } from "@prisma/client";
+import { EventFormat, EventStatus, EventVisibility, FeeMode, OnlineCheckInMode, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
@@ -32,6 +32,9 @@ const updateEventSchema = z.object({
   isFree: z.boolean().optional(),
   ticketPrice: z.number().min(0).optional(),
   currency: z.string().trim().min(2).max(10).optional(),
+  feeMode: z.nativeEnum(FeeMode).optional(),
+  onlineCheckInMode: z.nativeEnum(OnlineCheckInMode).optional(),
+  onlineDoorsOpen: z.boolean().optional(),
   capacity: z.number().int().positive().optional().nullable(),
   registrationOpen: z.boolean().optional(),
   approvalRequired: z.boolean().optional(),
@@ -55,6 +58,7 @@ export async function GET(
         OR: [{ id }, { slug: id }],
       },
       include: {
+        ticketTiers: { where: { isActive: true }, orderBy: { sortOrder: "asc" } },
         speakers: { orderBy: { sortOrder: "asc" } },
         sponsors: { orderBy: { sortOrder: "asc" } },
         sessions: { orderBy: { sortOrder: "asc" } },
@@ -71,19 +75,28 @@ export async function GET(
       return NextResponse.json({ error: "Event flyer not found" }, { status: 404 });
     }
 
-    if (event.status === EventStatus.DRAFT) {
-      const sessionUser = await getSessionUser();
-      const { access } = await getEventWithAccess(
-        event.id,
-        sessionUser?.id,
-        sessionUser?.role
-      );
-      if (!access) {
-        return NextResponse.json({ error: "Event flyer not found" }, { status: 404 });
-      }
+    const sessionUser = await getSessionUser();
+    const { access } = await getEventWithAccess(
+      event.id,
+      sessionUser?.id,
+      sessionUser?.role
+    );
+
+    if (event.status === EventStatus.DRAFT && !access) {
+      return NextResponse.json({ error: "Event flyer not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ event });
+    // SECURITY: Hide onlineUrl and attendanceCode from public callers
+    const safeEvent = access
+      ? event
+      : {
+          ...event,
+          onlineUrl: null,
+          attendanceCode: null,
+          hasOnlineLink: Boolean(event.onlineUrl),
+        };
+
+    return NextResponse.json({ event: safeEvent });
   } catch (error) {
     console.error("GET /api/events/[id] error:", error);
     return NextResponse.json({ error: "Failed to load event" }, { status: 500 });
@@ -120,41 +133,15 @@ export async function PATCH(
 
     const data = parsed.data;
 
-    // Prevent publishing a 4th active free event without upgrading to a paid plan
-    if (
-      sessionUser.role !== "ADMIN" &&
-      existing.planCode === "FREE_LAUNCH" &&
-      (data.status === EventStatus.PUBLISHED || data.status === EventStatus.ONGOING) &&
-      existing.status === EventStatus.DRAFT
-    ) {
-      const now = new Date();
-      const otherActiveFreeCount = await prisma.eventFlyer.count({
-        where: {
-          authorId: existing.authorId || sessionUser.id,
-          id: { not: existing.id },
-          planCode: "FREE_LAUNCH",
-          status: {
-            notIn: [
-              EventStatus.CANCELLED,
-              EventStatus.COMPLETED,
-              EventStatus.ARCHIVED,
-              EventStatus.DRAFT,
-            ],
-          },
-          OR: [
-            { endDate: { gte: now } },
-            { AND: [{ endDate: null }, { startDate: { gte: now } }] },
-          ],
-        },
+    // Prevent changing currency after paid tickets have already been sold (prevents balance corruption)
+    if (data.currency && data.currency !== existing.currency) {
+      const paidCount = await prisma.rsvp.count({
+        where: { eventId: existing.id, amountPaid: { gt: 0 } },
       });
-      if (otherActiveFreeCount >= 3) {
+      if (paidCount > 0) {
         return NextResponse.json(
-          {
-            error:
-              "You already have 3 active events on the Free plan. Please pay for an event plan (starting at 1,000 XAF) to publish this event.",
-            limitReached: true,
-          },
-          { status: 402 }
+          { error: "Cannot change event currency after paid tickets have been sold." },
+          { status: 400 }
         );
       }
     }

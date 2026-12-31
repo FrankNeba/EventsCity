@@ -242,3 +242,87 @@ export async function sendWithdrawalAcceptedEmail(params: {
     ),
   });
 }
+
+export async function sendTicketConfirmationEmail(params: {
+  to: string;
+  guestName: string;
+  eventTitle: string;
+  eventDate: string;
+  eventLocation: string;
+  referenceCode: string;
+  ticketToken: string;
+  ticketCount: number;
+  amountPaid: number;
+  currency: string;
+  eventUrl: string;
+  joinUrl?: string | null;
+}) {
+  const safeName = escapeHtml(params.guestName);
+  const safeTitle = escapeHtml(params.eventTitle);
+  const safeDate = escapeHtml(params.eventDate);
+  const safeLoc = escapeHtml(params.eventLocation);
+  const safeRef = escapeHtml(params.referenceCode);
+  const safeToken = escapeHtml(params.ticketToken);
+  const safeEventUrl = escapeHtml(params.eventUrl);
+  const safeJoinUrl = params.joinUrl ? escapeHtml(params.joinUrl) : "";
+
+  return sendEmail({
+    to: params.to,
+    subject: `Your Event Pass: ${params.eventTitle.slice(0, 70)} (${params.referenceCode})`,
+    html: wrapEmailLayout(
+      `You're Registered for ${params.eventTitle}`,
+      `<p>Hi ${safeName},</p>
+       <p>Your registration is confirmed! Keep this pass ready for check-in.</p>
+       <div style="background:#f8f6f0; border:1px solid #e5e7eb; border-radius:12px; padding:16px; margin:16px 0;">
+         <p style="margin:0 0 6px;"><strong>Event:</strong> ${safeTitle}</p>
+         <p style="margin:0 0 6px;"><strong>Date:</strong> ${safeDate}</p>
+         <p style="margin:0 0 6px;"><strong>Location:</strong> ${safeLoc}</p>
+         <p style="margin:0 0 6px;"><strong>Passes:</strong> ${params.ticketCount}</p>
+         ${
+           params.amountPaid > 0
+             ? `<p style="margin:0 0 6px;"><strong>Amount Paid:</strong> ${params.amountPaid.toLocaleString()} ${escapeHtml(params.currency)}</p>`
+             : ""
+         }
+         <p style="margin:0 0 6px;"><strong>Reference Code:</strong> <span style="font-family:monospace;">${safeRef}</span></p>
+         <p style="margin:0;"><strong>Ticket Token:</strong> <span style="font-family:monospace;">${safeToken}</span></p>
+       </div>
+       ${
+         safeJoinUrl
+           ? `<p style="margin-top:18px;">
+                <a href="${safeJoinUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px;">Open Secure Online Check-In Gate</a>
+              </p>
+              <p style="font-size:12px; color:#64748b;">This personal check-in link is tied to your ticket and unlocks automatically before the event starts.</p>`
+           : `<p style="margin-top:18px;">
+                <a href="${safeEventUrl}" style="display:inline-block; background:#3d5c3d; color:#ffffff; text-decoration:none; font-weight:700; padding:12px 20px; border-radius:10px;">View Event Page</a>
+              </p>`
+       }`
+    ),
+  });
+}
+
+export async function sendOnlineOtpEmail(params: {
+  to: string;
+  guestName: string;
+  eventTitle: string;
+  otpCode: string;
+}) {
+  const safeName = escapeHtml(params.guestName);
+  const safeTitle = escapeHtml(params.eventTitle);
+  const safeOtp = escapeHtml(params.otpCode);
+
+  return sendEmail({
+    to: params.to,
+    subject: `${params.otpCode} — Your EventsCity Online Check-In Code`,
+    html: wrapEmailLayout(
+      "Online Event Check-In Verification",
+      `<p>Hi ${safeName},</p>
+       <p>Use this one-time verification code to check in and join <strong>${safeTitle}</strong>:</p>
+       <div style="text-align:center; margin:20px 0;">
+         <div style="display:inline-block; font-family:monospace; font-size:32px; font-weight:900; letter-spacing:8px; background:#f8f6f0; border:2px solid #3d5c3d; border-radius:12px; padding:14px 28px; color:#0f172a;">
+           ${safeOtp}
+         </div>
+       </div>
+       <p style="font-size:12px; color:#64748b;">This code expires in 10 minutes. Do not share it — your ticket only allows one active device at a time.</p>`
+    ),
+  });
+}

@@ -36,9 +36,10 @@ export default async function HomePage() {
         </h1>
 
         <p className="text-base sm:text-lg text-orange-50 max-w-3xl leading-relaxed font-medium">
-          Built for organizers, conferences, and communities: create branded event pages, turn
-          attendees into promoters with I Will Be There flyers, collect MTN MoMo &amp; Orange Money
-          ticket payments (keep 92%), and unlock your own organization subdomain.
+          As generous as Google Forms — built for Cameroon events: unlimited free events &amp;
+          registrations, 1-tap attendee checkout, MTN MoMo &amp; Orange Money ticketing (keep 100%
+          with buyer-paid fees), secure online check-in, custom certificates, and viral I Will Be
+          There flyers.
         </p>
 
         <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -127,9 +128,10 @@ export default async function HomePage() {
             Built for organizers who want full control from flyer design to gate check-in.
           </h2>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Start free with up to 3 active or upcoming events, sell tickets via MTN MoMo &amp;
-            Orange Money with transparent 92% payouts, invite event admins or check-in staff, and
-            launch your own <span className="font-mono font-bold text-sage-800">&lt;org&gt;.eventscity.online</span>{" "}
+            Run unlimited free events &amp; registrations at 0 XAF forever, sell tickets via MTN
+            MoMo &amp; Orange Money with 0 XAF upfront, issue custom verified certificates with
+            Event Pro (3,000 XAF/event), or launch Organization Pro (10,000 XAF/month) with your
+            own <span className="font-mono font-bold text-sage-800">&lt;org&gt;.eventscity.online</span>{" "}
             portal.
           </p>
         </div>

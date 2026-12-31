@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Award,
   BarChart3,
   Calendar,
   CheckCircle2,
@@ -44,6 +45,8 @@ import {
 } from "@/lib/design-schema";
 import { CanvaFlyerEditor } from "./CanvaFlyerEditor";
 import { CampaignDesigner } from "./CampaignDesigner";
+import { CertificateStudioPanel } from "./CertificateStudioPanel";
+import { OnlineCheckInConsolePanel } from "./OnlineCheckInConsolePanel";
 
 interface RsvpRow {
   id: string;
@@ -189,6 +192,7 @@ export function EventWorkspaceClient({
     isFree?: boolean;
     ticketPrice?: number;
     currency?: string;
+    feeMode?: "BUYER_PAYS" | "ORGANIZER_ABSORBS";
     planCode?: string;
     registrationOpen: boolean;
     approvalRequired?: boolean;
@@ -228,6 +232,7 @@ export function EventWorkspaceClient({
     | "form"
     | "attendees"
     | "checkin"
+    | "certificates"
     | "balance"
     | "analytics"
     | "audit"
@@ -246,6 +251,7 @@ export function EventWorkspaceClient({
     "form",
     "attendees",
     "checkin",
+    "certificates",
     ...(isOrganizer && isPaidEvent ? (["balance"] as WorkspaceTab[]) : []),
     "analytics",
     "audit",
@@ -433,6 +439,9 @@ export function EventWorkspaceClient({
   const [evIsFree, setEvIsFree] = useState(event.isFree ?? true);
   const [evTicketPrice, setEvTicketPrice] = useState(String(event.ticketPrice ?? 0));
   const [evCurrency, setEvCurrency] = useState(event.currency || "XAF");
+  const [evFeeMode, setEvFeeMode] = useState<"BUYER_PAYS" | "ORGANIZER_ABSORBS">(
+    event.feeMode || "BUYER_PAYS"
+  );
   const [evAccentColor, setEvAccentColor] = useState(event.accentColor || "#3d5c3d");
   const [evSecondaryColor, setEvSecondaryColor] = useState(event.secondaryColor || "#fed7aa");
   const [evRegOpen, setEvRegOpen] = useState(event.registrationOpen);
@@ -440,9 +449,14 @@ export function EventWorkspaceClient({
   // Organizer Balance & MoMo Withdrawal state
   const [balanceData, setBalanceData] = useState<{
     grossCollected?: number;
+    gatewayFee?: number;
     platformFee?: number;
+    eventsCityFee?: number;
     totalCollected: number;
     totalWithdrawn: number;
+    escrowHeld?: number;
+    escrowReleased?: boolean;
+    escrowReleaseAt?: string;
     availableBalance: number;
     currency: string;
     withdrawals: Array<{
@@ -458,7 +472,7 @@ export function EventWorkspaceClient({
       createdAt: string;
     }>;
   } | null>(null);
-  const [upgradePlanCode, setUpgradePlanCode] = useState("GROWTH_2K");
+  const [upgradePlanCode, setUpgradePlanCode] = useState("EVENT_PRO");
   const [upgradingPlan, setUpgradingPlan] = useState(false);
   const [wdAmount, setWdAmount] = useState("");
   const [wdMomoNumber, setWdMomoNumber] = useState("");
@@ -719,6 +733,7 @@ export function EventWorkspaceClient({
           isFree: evIsFree,
           ticketPrice: evIsFree ? 0 : Number(evTicketPrice || 0),
           currency: evCurrency,
+          feeMode: evFeeMode,
           accentColor: evAccentColor,
           secondaryColor: evSecondaryColor,
           registrationOpen: evRegOpen,
@@ -929,6 +944,7 @@ export function EventWorkspaceClient({
         { id: "form", label: `Reg Form (${fields.length})`, icon: Layers },
         { id: "attendees", label: `Registered (${rsvps.length})`, icon: Users },
         { id: "checkin", label: `Check-Ins (${checkedInCount})`, icon: QrCode },
+        { id: "certificates", label: "Certificates", icon: Award },
         ...(isOrganizer && !evIsFree && Number(evTicketPrice) > 0
           ? [{ id: "balance" as const, label: "Balance", icon: Wallet }]
           : []),
@@ -977,10 +993,9 @@ export function EventWorkspaceClient({
                 aria-label="Event plan tier"
                 className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none cursor-pointer"
               >
-                <option value="STARTER_1K">Starter (1,000 XAF)</option>
-                <option value="GROWTH_2K">Growth + Subdomain (2,000 XAF)</option>
-                <option value="PRO_PROMOTE">Pro Boost (5,000 XAF)</option>
-                <option value="FEATURED_BOOST">Hero Spotlight (15,000 XAF)</option>
+                <option value="EVENT_PRO">Event Pro Pass (3,000 XAF)</option>
+                <option value="PRO_PROMOTE">City Spotlight Boost (5,000 XAF)</option>
+                <option value="FEATURED_BOOST">Hero Spotlight Boost (15,000 XAF)</option>
               </select>
               <button
                 type="button"
@@ -1358,8 +1373,12 @@ export function EventWorkspaceClient({
         </div>
       )}
 
-      {/* TAB 2: DOOR CHECK-IN */}
+      {/* TAB 2: DOOR & SECURE ONLINE CHECK-IN */}
       {tab === "checkin" && (
+        <div className="space-y-6">
+          {(evIsOnline || evFormat === "VIRTUAL" || evFormat === "HYBRID") && (
+            <OnlineCheckInConsolePanel eventId={event.id} />
+          )}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-6 rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
             <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
@@ -1464,6 +1483,7 @@ export function EventWorkspaceClient({
               )}
             </div>
           </div>
+        </div>
         </div>
       )}
 
@@ -2900,6 +2920,22 @@ export function EventWorkspaceClient({
                   </>
                 )}
               </div>
+              {!evIsFree && (
+                <select
+                  value={evFeeMode}
+                  onChange={(e) =>
+                    setEvFeeMode(e.target.value as "BUYER_PAYS" | "ORGANIZER_ABSORBS")
+                  }
+                  className="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-xs font-bold text-slate-800"
+                >
+                  <option value="BUYER_PAYS">
+                    Buyer Pays 8% Fee (You Keep 100% of Ticket Price)
+                  </option>
+                  <option value="ORGANIZER_ABSORBS">
+                    Organizer Absorbs 8% Fee (5% MoMo Gateway + 3% EventsCity)
+                  </option>
+                </select>
+              )}
             </div>
             <div className="space-y-1.5">
               <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -3065,6 +3101,18 @@ export function EventWorkspaceClient({
         </form>
       )}
 
+      {/* TAB: CERTIFICATES (CUSTOM DESIGN UPLOAD) */}
+      {tab === "certificates" && !isCheckInOnly && (
+        <CertificateStudioPanel
+          eventId={event.id}
+          eventTitle={evTitle}
+          eventDate={evStartDate || event.startDate}
+          organizerName={evOrgName || event.organizerName}
+          accentColor={evAccentColor}
+          secondaryColor={evSecondaryColor}
+        />
+      )}
+
       {/* TAB: ORGANIZER BALANCE & MOMO WITHDRAWALS (PAID EVENTS + ADMINS ONLY) */}
       {tab === "balance" && isOrganizer && !evIsFree && Number(evTicketPrice) > 0 && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -3075,11 +3123,25 @@ export function EventWorkspaceClient({
                 Event Balance &amp; MoMo Withdrawal
               </h2>
               <p className="text-xs text-slate-500 mt-1">
-                Paid event tickets are settled via <strong>MTN MoMo &amp; Orange Money</strong>.
-                EventsCity deducts an <strong>8% platform fee</strong>; <strong>92%</strong> goes to
-                your available Event Balance for withdrawal.
+                Ticket payments run via <strong>MTN MoMo &amp; Orange Money</strong> (5% gateway +
+                3% EventsCity; 1.5% for Org Pro). Funds unlock 24h after event start for buyer
+                protection.
               </p>
             </div>
+
+            {balanceData && !balanceData.escrowReleased && (balanceData.escrowHeld ?? 0) > 0 && (
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs font-semibold text-amber-950">
+                <strong>Escrow Protection Active:</strong>{" "}
+                {(balanceData.escrowHeld ?? 0).toLocaleString()} {balanceData.currency} unlocks for
+                withdrawal on{" "}
+                <strong>
+                  {balanceData.escrowReleaseAt
+                    ? new Date(balanceData.escrowReleaseAt).toLocaleString()
+                    : "24h after event start"}
+                </strong>
+                .
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="rounded-xl bg-orange-50 border border-orange-200 p-3">
@@ -3090,21 +3152,21 @@ export function EventWorkspaceClient({
                 </div>
               </div>
               <div className="rounded-xl bg-orange-50 border border-orange-200 p-3">
-                <div className="text-[10px] font-bold uppercase text-slate-500">8% Platform Fee</div>
+                <div className="text-[10px] font-bold uppercase text-slate-500">Gateway + Platform</div>
                 <div className="text-sm font-black text-rose-700 mt-0.5">
                   -{(balanceData?.platformFee ?? 0).toLocaleString()}{" "}
                   {balanceData?.currency || evCurrency}
                 </div>
               </div>
-              <div className="rounded-xl bg-orange-50 border border-orange-200 p-3">
-                <div className="text-[10px] font-bold uppercase text-slate-500">Withdrawn</div>
-                <div className="text-sm font-black text-slate-900 mt-0.5">
-                  {(balanceData?.totalWithdrawn ?? 0).toLocaleString()}{" "}
+              <div className="rounded-xl bg-amber-50 border border-amber-200 p-3">
+                <div className="text-[10px] font-bold uppercase text-amber-800">Escrow Held</div>
+                <div className="text-sm font-black text-amber-950 mt-0.5">
+                  {(balanceData?.escrowHeld ?? 0).toLocaleString()}{" "}
                   {balanceData?.currency || evCurrency}
                 </div>
               </div>
               <div className="rounded-xl bg-sage-50 border border-sage-300 p-3">
-                <div className="text-[10px] font-bold uppercase text-sage-800">Available (92%)</div>
+                <div className="text-[10px] font-bold uppercase text-sage-800">Withdrawable</div>
                 <div className="text-sm font-black text-sage-900 mt-0.5">
                   {(balanceData?.availableBalance ?? 0).toLocaleString()}{" "}
                   {balanceData?.currency || evCurrency}

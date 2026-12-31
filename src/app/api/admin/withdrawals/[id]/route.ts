@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { LedgerEntryType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/admin-auth";
 import { recordAuditLog } from "@/lib/permissions";
@@ -9,6 +10,7 @@ import { sendWithdrawalAcceptedEmail } from "@/lib/email";
 const patchSchema = z.object({
   action: z.enum(["ACCEPT", "REJECT"]),
   adminNote: z.string().trim().max(500).optional(),
+  payoutRef: z.string().trim().max(120).optional(),
 });
 
 export async function PATCH(
@@ -30,7 +32,7 @@ export async function PATCH(
       );
     }
 
-    const { action, adminNote } = parsed.data;
+    const { action, adminNote, payoutRef } = parsed.data;
     const nextStatus = action === "ACCEPT" ? "COMPLETED" : "REJECTED";
     const now = new Date();
 
@@ -62,12 +64,26 @@ export async function PATCH(
         data: {
           status: nextStatus,
           adminNote: adminNote || null,
+          payoutRef: payoutRef || null,
           processedById: admin.id,
           processedAt: now,
         },
       });
       if (lockResult.count === 0) {
         return { kind: "already_processed" as const, status: existing.status };
+      }
+
+      if (action === "ACCEPT") {
+        await tx.ledgerEntry.create({
+          data: {
+            eventId: existing.eventId,
+            withdrawalId: existing.id,
+            type: LedgerEntryType.WITHDRAWAL_DEBIT,
+            amount: -Math.round(existing.amount),
+            currency: existing.currency,
+            description: `Payout via ${existing.provider} (${existing.momoNumber})${payoutRef ? ` Ref: ${payoutRef}` : ""}`,
+          },
+        });
       }
 
       const record = await tx.eventWithdrawal.findUnique({

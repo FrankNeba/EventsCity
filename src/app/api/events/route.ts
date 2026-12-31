@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { EventFormat, EventStatus, EventVisibility, Prisma } from "@prisma/client";
+import { EventFormat, EventStatus, EventVisibility, FeeMode, OnlineCheckInMode, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { recordAuditLog } from "@/lib/permissions";
@@ -42,6 +42,19 @@ const createEventSchema = z.object({
   isFree: z.boolean().default(true),
   ticketPrice: z.number().min(0).default(0),
   currency: z.string().trim().default("XAF"),
+  feeMode: z.nativeEnum(FeeMode).default(FeeMode.BUYER_PAYS),
+  onlineCheckInMode: z.nativeEnum(OnlineCheckInMode).default(OnlineCheckInMode.OTP_REQUIRED),
+  ticketTiers: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(80),
+        description: z.string().trim().max(200).optional().nullable(),
+        price: z.number().int().min(0),
+        quantity: z.number().int().positive().optional().nullable(),
+      })
+    )
+    .max(10)
+    .optional(),
   capacity: z.number().int().positive().optional().nullable(),
   registrationOpen: z.boolean().default(true),
   approvalRequired: z.boolean().default(false),
@@ -154,26 +167,9 @@ export async function POST(req: NextRequest) {
     }
 
     const data = parsed.data;
-    const now = new Date();
-    let otherActiveFreeCount = 0;
-    let requiresPlanPayment = false;
-
-    if (sessionUser.role !== "ADMIN") {
-      otherActiveFreeCount = await prisma.eventFlyer.count({
-        where: {
-          authorId: sessionUser.id,
-          planCode: "FREE_LAUNCH",
-          status: { notIn: [EventStatus.CANCELLED, EventStatus.COMPLETED, EventStatus.ARCHIVED] },
-          OR: [
-            { endDate: { gte: now } },
-            { AND: [{ endDate: null }, { startDate: { gte: now } }] },
-          ],
-        },
-      });
-      if (otherActiveFreeCount >= 3) {
-        requiresPlanPayment = true;
-      }
-    }
+    // Free Forever: Unlimited active events & unlimited registrations!
+    const otherActiveFreeCount = 0;
+    const requiresPlanPayment = false;
 
     const start = new Date(data.startDate);
     if (Number.isNaN(start.getTime())) {
@@ -237,8 +233,10 @@ export async function POST(req: NextRequest) {
         country: data.country || null,
         onlineUrl: data.onlineUrl || null,
         isFree: data.isFree,
-        ticketPrice: data.isFree ? 0 : data.ticketPrice,
+        ticketPrice: data.isFree ? 0 : Math.round(data.ticketPrice),
         currency: data.currency,
+        feeMode: data.feeMode,
+        onlineCheckInMode: data.onlineCheckInMode,
         capacity: data.capacity ?? null,
         registrationOpen: data.registrationOpen,
         approvalRequired: data.approvalRequired,
@@ -249,13 +247,23 @@ export async function POST(req: NextRequest) {
         websiteUrl: data.websiteUrl || null,
         tags: data.tags,
         planCode: sessionUser.role === "ADMIN" ? "FEATURED_BOOST" : "FREE_LAUNCH",
-        // If the user already has 3 active free events, keep the new event as DRAFT until a paid plan is activated
-        status:
-          requiresPlanPayment || data.status === "DRAFT"
-            ? EventStatus.DRAFT
-            : EventStatus.PUBLISHED,
+        status: data.status === "DRAFT" ? EventStatus.DRAFT : EventStatus.PUBLISHED,
         authorId: sessionUser?.id || null,
         organizationId: validOrgId,
+        ...(data.ticketTiers && data.ticketTiers.length > 0
+          ? {
+              ticketTiers: {
+                create: data.ticketTiers.map((t, idx) => ({
+                  name: t.name,
+                  description: t.description || null,
+                  price: data.isFree ? 0 : t.price,
+                  currency: data.currency,
+                  quantity: t.quantity ?? null,
+                  sortOrder: idx,
+                })),
+              },
+            }
+          : {}),
       },
       include: {
         _count: {

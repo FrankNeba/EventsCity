@@ -44,6 +44,7 @@ export function CreateEventClient() {
   const [isFree, setIsFree] = useState(true);
   const [ticketPrice, setTicketPrice] = useState("5000");
   const [currency, setCurrency] = useState("XAF");
+  const [feeMode, setFeeMode] = useState<"BUYER_PAYS" | "ORGANIZER_ABSORBS">("BUYER_PAYS");
   const [accentColor, setAccentColor] = useState("#3d5c3d");
   const [secondaryColor, setSecondaryColor] = useState("#fed7aa");
   const [approvalRequired, setApprovalRequired] = useState(false);
@@ -139,6 +140,7 @@ export function CreateEventClient() {
           isFree,
           ticketPrice: isFree ? 0 : Number(ticketPrice),
           currency,
+          feeMode,
           accentColor,
           secondaryColor,
           capacity: capacityMode === "limited" && capacity ? Number(capacity) : null,
@@ -533,9 +535,24 @@ export function CreateEventClient() {
                       placeholder="Ticket price"
                       className="col-span-2 px-3.5 py-2.5 rounded-xl border border-orange-200 bg-white text-sm"
                     />
+                    <select
+                      value={feeMode}
+                      onChange={(e) =>
+                        setFeeMode(e.target.value as "BUYER_PAYS" | "ORGANIZER_ABSORBS")
+                      }
+                      className="col-span-3 px-3 py-2 rounded-xl border border-orange-200 bg-white text-xs font-bold text-slate-800"
+                    >
+                      <option value="BUYER_PAYS">
+                        Buyer Pays 8% Fee — You Keep 100% of Ticket Price (Recommended)
+                      </option>
+                      <option value="ORGANIZER_ABSORBS">
+                        Organizer Absorbs 8% Fee (5% MoMo Gateway + 3% EventsCity)
+                      </option>
+                    </select>
                     <p className="col-span-3 text-[11px] font-semibold text-sage-900 bg-orange-100/80 rounded-lg px-2.5 py-1.5">
-                      Payments via <strong>MTN MoMo &amp; Orange Money</strong>. EventsCity takes an{" "}
-                      <strong>8% platform fee</strong> per paid ticket (92% goes to your Event Balance).
+                      Paid ticketing is <strong>0 XAF upfront</strong> via{" "}
+                      <strong>MTN MoMo &amp; Orange Money</strong>. Funds unlock 24h after event
+                      start for buyer protection.
                     </p>
                   </div>
                 )}

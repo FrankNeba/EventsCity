@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageCampaigns, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { hasEventProEntitlement } from "@/lib/entitlements";
 
 const createAmbassadorSchema = z.object({
   eventId: z.string().min(1),
@@ -71,6 +72,26 @@ export async function POST(req: NextRequest) {
     }
     if (!canManageCampaigns(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const org = event.organizationId
+      ? await prisma.organization.findUnique({
+          where: { id: event.organizationId },
+          select: { proExpiresAt: true, subdomainActive: true },
+        })
+      : null;
+
+    if (
+      !hasEventProEntitlement({ planCode: event.planCode, organization: org }, user.role)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Ambassador referral tracking requires Event Pro Pass (3,000 XAF) or Organization Pro (10,000 XAF/month).",
+          upgradeRequired: true,
+        },
+        { status: 402 }
+      );
     }
 
     const code = (

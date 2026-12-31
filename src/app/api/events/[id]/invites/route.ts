@@ -5,6 +5,7 @@ import { EventStaffRole } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
 import { canManageEvent, getEventWithAccess, recordAuditLog } from "@/lib/permissions";
+import { hasEventProEntitlement } from "@/lib/entitlements";
 import { sendEventInviteEmail } from "@/lib/email";
 import { getCanonicalOrigin } from "@/lib/security";
 
@@ -61,6 +62,26 @@ export async function POST(
     }
     if (!canManageEvent(access)) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const org = event.organizationId
+      ? await prisma.organization.findUnique({
+          where: { id: event.organizationId },
+          select: { proExpiresAt: true, subdomainActive: true },
+        })
+      : null;
+
+    if (
+      !hasEventProEntitlement({ planCode: event.planCode, organization: org }, user.role)
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Team & Check-In Staff invitations require Event Pro Pass (3,000 XAF) or Organization Pro (10,000 XAF/month).",
+          upgradeRequired: true,
+        },
+        { status: 402 }
+      );
     }
 
     const body = await req.json();
