@@ -1,18 +1,36 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   ArrowRight,
   Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  ExternalLink,
   Globe,
-  Layers,
+  ImagePlus,
   Loader2,
+  Lock,
   MapPin,
-  Megaphone,
-  Zap,
+  Share2,
+  Sparkles,
+  Ticket,
+  Trash2,
 } from "lucide-react";
 import { EVENT_CATEGORIES } from "@/lib/themes";
+
+const CAMEROON_CITIES = [
+  "Douala",
+  "Yaoundé",
+  "Buea",
+  "Limbe",
+  "Bafoussam",
+  "Kribi",
+  "Bamenda",
+];
 
 function defaultStartDatetime() {
   const d = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
@@ -24,35 +42,38 @@ function defaultStartDatetime() {
 }
 
 export function CreateEventClient() {
-  const router = useRouter();
+  // Core 4 simple essentials
+  const [coverImageUrl, setCoverImageUrl] = useState("");
+  const [uploadingFlyer, setUploadingFlyer] = useState(false);
 
   const [title, setTitle] = useState("");
-  const [tagline, setTagline] = useState("");
   const [description, setDescription] = useState("");
-  const [category, setCategory] = useState<string>(EVENT_CATEGORIES[0]);
-  const [customCategory, setCustomCategory] = useState<string>("");
+
   const [format, setFormat] = useState<"PHYSICAL" | "VIRTUAL" | "HYBRID">("PHYSICAL");
-  const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PUBLIC");
   const [startDate, setStartDate] = useState(defaultStartDatetime);
-  const [timezone, setTimezone] = useState("Africa/Douala");
   const [venueName, setVenueName] = useState("");
-  const [city, setCity] = useState("");
-  const [country, setCountry] = useState("Cameroon");
+  const [city, setCity] = useState("Douala");
   const [onlineUrl, setOnlineUrl] = useState("");
-  const [capacityMode, setCapacityMode] = useState<"unlimited" | "limited">("unlimited");
-  const [capacity, setCapacity] = useState("");
+
   const [isFree, setIsFree] = useState(true);
   const [ticketPrice, setTicketPrice] = useState("5000");
   const [currency, setCurrency] = useState("XAF");
   const [feeMode, setFeeMode] = useState<"BUYER_PAYS" | "ORGANIZER_ABSORBS">("BUYER_PAYS");
-  const [accentColor, setAccentColor] = useState("#3d5c3d");
-  const [secondaryColor, setSecondaryColor] = useState("#fed7aa");
-  const [approvalRequired, setApprovalRequired] = useState(false);
-  const [waitlistEnabled, setWaitlistEnabled] = useState(true);
-  const [createIWillBeThereCampaign, setCreateIWillBeThereCampaign] = useState(true);
+
+  // Optional advanced settings (tucked cleanly away by default)
+  const [showMoreOptions, setShowMoreOptions] = useState(false);
+  const [category, setCategory] = useState<string>(EVENT_CATEGORIES[0]);
+  const [customCategory, setCustomCategory] = useState("");
   const [organizerName, setOrganizerName] = useState("");
   const [organizerEmail, setOrganizerEmail] = useState("");
   const [organizationId, setOrganizationId] = useState("");
+  const [visibility, setVisibility] = useState<"PUBLIC" | "PRIVATE">("PUBLIC");
+  const [capacity, setCapacity] = useState("");
+  const [accentColor, setAccentColor] = useState("#3d5c3d");
+  const [secondaryColor, setSecondaryColor] = useState("#fed7aa");
+  const [approvalRequired, setApprovalRequired] = useState(false);
+  const [createIWillBeThereCampaign, setCreateIWillBeThereCampaign] = useState(true);
+
   const [myOrgs, setMyOrgs] = useState<
     Array<{
       id: string;
@@ -63,8 +84,30 @@ export function CreateEventClient() {
     }>
   >([]);
 
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [createdEvent, setCreatedEvent] = useState<{
+    id: string;
+    slug: string;
+    title: string;
+    status: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  // Auto-fill organizer name/email from logged-in account & load organizations
   useEffect(() => {
     const orgParam = new URLSearchParams(window.location.search).get("orgId");
+
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.user) {
+          setOrganizerName((prev) => prev || d.user.organization || d.user.name || "");
+          setOrganizerEmail((prev) => prev || d.user.email || "");
+        }
+      })
+      .catch(() => {});
+
     fetch("/api/organizations")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -73,725 +116,653 @@ export function CreateEventClient() {
       })
       .catch(() => {});
   }, []);
-  const [tagsInput, setTagsInput] = useState("");
-  const [showMoreOptions, setShowMoreOptions] = useState(false);
 
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-  const [limitReached, setLimitReached] = useState(false);
-
-  async function handleCreateEvent(status: "PUBLISHED" | "DRAFT") {
+  async function handleFlyerUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingFlyer(true);
     setError("");
-    setLimitReached(false);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Could not upload flyer image");
+        return;
+      }
+      setCoverImageUrl(data.url);
+    } catch {
+      setError("Network error while uploading flyer image.");
+    } finally {
+      setUploadingFlyer(false);
+    }
+  }
+
+  async function handlePublish(status: "PUBLISHED" | "DRAFT") {
+    setError("");
     if (title.trim().length < 3) {
-      setError("Please enter an event title (at least 3 characters).");
+      setError("Please enter your event title (at least 3 characters).");
       return;
     }
-    if (description.trim().length < 10) {
-      setError("Please enter an event description (at least 10 characters).");
-      return;
-    }
-    if (organizerName.trim().length < 2) {
-      setError("Please enter an organizer name.");
-      return;
-    }
+    const resolvedDesc =
+      description.trim().length >= 10
+        ? description.trim()
+        : `${title.trim()} — Register online on EventsCity to receive your instant QR pass.`;
+
+    const resolvedOrganizer = organizerName.trim().length >= 2 ? organizerName.trim() : "Event Organizer";
     const resolvedCategory =
-      category === "__CUSTOM__" ? customCategory.trim() : category;
-    if (resolvedCategory.length < 2 || resolvedCategory.length > 60) {
-      setError("Please enter a custom event category (2 to 60 characters).");
-      return;
-    }
-    if (capacityMode === "limited" && (!capacity || Number(capacity) < 1)) {
-      setError("Please enter a valid maximum number of attendees.");
-      return;
-    }
+      category === "__CUSTOM__" ? customCategory.trim() || "Community" : category;
+
     if (!isFree && (!ticketPrice || Number(ticketPrice) <= 0)) {
-      setError("Please enter a ticket price greater than 0 for a paid event.");
+      setError("Please enter a ticket price greater than 0.");
       return;
     }
 
     setSubmitting(true);
     try {
-      const tags = tagsInput
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean)
-        .slice(0, 10);
-
       const res = await fetch("/api/events", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title,
-          tagline: tagline || null,
-          description,
+          title: title.trim(),
+          description: resolvedDesc,
           category: resolvedCategory,
           format,
           visibility,
-          theme: "ocean-pulse",
-          layout: "poster",
+          coverImageUrl: coverImageUrl || null,
           startDate,
-          timezone,
+          timezone: "Africa/Douala",
           isOnline: format === "VIRTUAL",
-          venueName: venueName || null,
-          city: city || null,
-          country: country || null,
-          onlineUrl: onlineUrl || null,
+          venueName: venueName.trim() || null,
+          city: format === "VIRTUAL" ? "Online" : city.trim() || null,
+          country: "Cameroon",
+          onlineUrl: onlineUrl.trim() || null,
           isFree,
-          ticketPrice: isFree ? 0 : Number(ticketPrice),
+          ticketPrice: isFree ? 0 : Math.round(Number(ticketPrice)),
           currency,
           feeMode,
           accentColor,
           secondaryColor,
-          capacity: capacityMode === "limited" && capacity ? Number(capacity) : null,
+          capacity: capacity ? Number(capacity) : null,
           registrationOpen: true,
           approvalRequired,
-          waitlistEnabled,
+          waitlistEnabled: true,
           createIWillBeThereCampaign,
-          organizerName,
-          organizerEmail: organizerEmail || null,
+          organizerName: resolvedOrganizer,
+          organizerEmail: organizerEmail.trim() || null,
           organizationId: organizationId || undefined,
-          tags,
           status,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Failed to create event");
-        if (data.limitReached) {
-          setLimitReached(true);
-        }
+        setError(data.error || "Could not create event. Please try again.");
         return;
       }
 
-      // After creating the event, take logged-in organizers to the plan/pay step
-      // (with a "Continue Free" option unless they already have 3 active free events)
-      const meRes = await fetch("/api/auth/me");
-      const meData = await meRes.json().catch(() => ({}));
-      if (meData?.user) {
-        router.push(`/pricing?eventId=${encodeURIComponent(data.event.id)}&created=1`);
-      } else {
-        router.push(`/events/${data.event.slug}`);
-      }
-      router.refresh();
+      setCreatedEvent({
+        id: data.event.id,
+        slug: data.event.slug,
+        title: data.event.title,
+        status: data.event.status,
+      });
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
-      setError("Network error while creating event.");
+      setError("Network error while creating your event. Please try again.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
-      {/* Header */}
-      <div className="rounded-2xl bg-sage-700 text-white p-6 sm:p-8 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-300 text-slate-950 px-3 py-0.5 text-[11px] font-black uppercase tracking-wider">
-            <Zap className="w-3.5 h-3.5" />
-            Step 1: Create Your Event
+  // INSTANT SUCCESS SCREEN — Share Registration Link in 1 Tap!
+  if (createdEvent) {
+    const shareUrl =
+      typeof window !== "undefined"
+        ? `${window.location.origin}/events/${createdEvent.slug}`
+        : `/events/${createdEvent.slug}`;
+
+    return (
+      <div className="max-w-xl mx-auto px-4 py-10 space-y-6">
+        <div className="rounded-3xl bg-white border-2 border-emerald-300 p-6 sm:p-8 shadow-md text-center space-y-5">
+          <div className="mx-auto h-16 w-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <CheckCircle2 className="w-9 h-9" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black">
-            Create an Event on EventsCity
-          </h1>
-          <p className="text-sm text-orange-50 max-w-2xl">
-            Set up your event details first. Once created, you will enter your Event Studio to
-            design or upload your flyer, manage attendees, and run QR check-in.
+
+          <div className="space-y-1.5">
+            <div className="text-xs font-black uppercase tracking-wider text-emerald-700">
+              {createdEvent.status === "DRAFT" ? "Saved as Draft" : "Your Event Is Live!"}
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
+              {createdEvent.title}
+            </h1>
+            <p className="text-sm text-slate-600">
+              Share this registration link anywhere — your event flyer will preview automatically on
+              WhatsApp &amp; social media.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-orange-50 border border-orange-200 p-3.5 text-left space-y-2.5">
+            <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+              Your Registration Link
+            </div>
+            <div className="font-mono text-xs sm:text-sm font-bold text-slate-900 bg-white border border-orange-200 rounded-xl px-3 py-2.5 break-all">
+              {shareUrl}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(shareUrl);
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2000);
+                }}
+                className="py-3 px-4 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Copy className="w-4 h-4" />
+                {copiedLink ? "Copied!" : "Copy Link"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const text = `You're invited to *${createdEvent.title}*!\nRegister in 1 tap here: ${shareUrl}`;
+                  window.open(
+                    `https://wa.me/?text=${encodeURIComponent(text)}`,
+                    "_blank",
+                    "noopener,noreferrer"
+                  );
+                }}
+                className="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Share2 className="w-4 h-4" />
+                Share on WhatsApp
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <Link
+              href={`/events/${createdEvent.slug}`}
+              className="py-3.5 px-4 rounded-xl bg-orange-100 hover:bg-orange-200 text-sage-950 font-black text-sm inline-flex items-center justify-center gap-2"
+            >
+              <ExternalLink className="w-4 h-4" />
+              View Registration Page
+            </Link>
+            <Link
+              href={`/dashboard/events/${createdEvent.id}`}
+              className="py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-black text-sm inline-flex items-center justify-center gap-2"
+            >
+              Open Event Studio
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <p className="text-xs text-slate-500">
+            Want custom attendance certificates, check-in staff, or city promotion?{" "}
+            <Link
+              href={`/pricing?eventId=${encodeURIComponent(createdEvent.id)}`}
+              className="font-bold text-sage-800 underline"
+            >
+              Explore Event Pro (3,000 XAF)
+            </Link>
           </p>
         </div>
+      </div>
+    );
+  }
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleCreateEvent("DRAFT")}
-            disabled={submitting}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-orange-300 hover:bg-orange-200 text-slate-950 text-xs sm:text-sm font-black shadow-sm transition-colors cursor-pointer disabled:opacity-60"
-          >
-            {submitting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <ArrowRight className="w-4 h-4" />
-            )}
-            Create Event &amp; Choose Plan
-          </button>
+  return (
+    <div className="max-w-2xl mx-auto px-4 pt-6 pb-16 space-y-6">
+      {/* Clean Minimal Header */}
+      <div className="text-center space-y-2">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-orange-200 text-sage-950 px-3.5 py-1 text-xs font-black uppercase tracking-wider">
+          <Sparkles className="w-3.5 h-3.5" />
+          Free Forever • Takes Under 1 Minute
         </div>
+        <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-slate-900">
+          Create Your Event
+        </h1>
+        <p className="text-sm text-slate-600">
+          Upload your flyer, fill 4 quick details, and get an instant registration link.
+        </p>
       </div>
 
       {error && (
-        <div className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-bold text-rose-700 space-y-2">
-          <div>{error}</div>
-          {limitReached && (
-            <div className="flex flex-wrap gap-2 pt-1">
-              <a
-                href="/pricing"
-                className="px-3.5 py-1.5 rounded-lg bg-sage-700 text-white text-xs font-black hover:bg-sage-800"
-              >
-                Pay 1,000+ XAF to Upgrade an Event
-              </a>
-              <a
-                href="/dashboard"
-                className="px-3.5 py-1.5 rounded-lg bg-white border border-rose-300 text-rose-800 text-xs font-bold hover:bg-rose-100"
-              >
-                Delete an Active Event in My Studio
-              </a>
-            </div>
-          )}
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 px-4 py-3 text-sm font-bold text-rose-700">
+          {error}
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Core Event Details */}
-        <div className="lg:col-span-7 rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-5">
-          <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-            <Layers className="w-5 h-5 text-sage-700" />
-            Event Information
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Event Title *
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Cyan Wave Tech & AI Summit"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+      <div className="rounded-3xl bg-white border border-orange-200 p-5 sm:p-8 shadow-sm space-y-7">
+        {/* STEP 1: FLYER UPLOAD */}
+        <div className="space-y-2.5">
+          <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+            1. Event Flyer (Optional — Previews When Shared)
+          </label>
+          {coverImageUrl ? (
+            <div className="relative rounded-2xl overflow-hidden border border-orange-200 bg-slate-950/5 p-3 flex flex-col items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={coverImageUrl}
+                alt="Uploaded event flyer"
+                className="max-h-72 w-auto rounded-xl object-contain shadow-sm"
               />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Organizer Name *
-              </label>
-              <input
-                type="text"
-                value={organizerName}
-                onChange={(e) => setOrganizerName(e.target.value)}
-                placeholder="Your Name or Organization"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
-              />
-            </div>
-
-            {myOrgs.length > 0 && (
-              <div className="sm:col-span-2 space-y-1.5">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Publish Under Organization Subdomain (Optional)
+              <div className="flex items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-orange-200 text-xs font-bold text-slate-800 hover:bg-orange-50 cursor-pointer">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  Change Flyer
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    onChange={handleFlyerUpload}
+                    className="hidden"
+                  />
                 </label>
-                <select
-                  value={organizationId}
-                  onChange={(e) => setOrganizationId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm font-semibold"
+                <button
+                  type="button"
+                  onClick={() => setCoverImageUrl("")}
+                  className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold hover:bg-rose-100 cursor-pointer"
                 >
-                  <option value="">Personal Event (No Organization)</option>
-                  {myOrgs.map((org) => (
-                    <option key={org.id} value={org.id}>
-                      {org.name} ({org.slug}.eventscity.online)
-                    </option>
-                  ))}
-                </select>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Remove
+                </button>
               </div>
-            )}
+            </div>
+          ) : (
+            <label className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-orange-300 bg-orange-50/40 hover:bg-orange-50 px-5 py-7 text-center cursor-pointer transition-colors">
+              {uploadingFlyer ? (
+                <Loader2 className="w-7 h-7 animate-spin text-sage-700" />
+              ) : (
+                <ImagePlus className="w-7 h-7 text-sage-700" />
+              )}
+              <div className="text-sm font-extrabold text-slate-900">
+                {uploadingFlyer ? "Uploading flyer..." : "Tap to Upload Your Event Flyer"}
+              </div>
+              <div className="text-xs text-slate-500">
+                PNG or JPG • No text or tags will be stamped over your design
+              </div>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                onChange={handleFlyerUpload}
+                className="hidden"
+              />
+            </label>
+          )}
+        </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Category
-              </label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
-              >
-                {EVENT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
+        {/* STEP 2: TITLE & DESCRIPTION */}
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+              2. Event Name *
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Douala Tech Summit 2026"
+              className="w-full px-4 py-3.5 rounded-xl border border-orange-200 bg-orange-50/30 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
+              Short Description (Optional)
+            </label>
+            <textarea
+              rows={3}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Tell people what the event is about..."
+              className="w-full px-4 py-3 rounded-xl border border-orange-200 bg-orange-50/30 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+            />
+          </div>
+        </div>
+
+        {/* STEP 3: WHEN & WHERE */}
+        <div className="space-y-4 pt-2 border-t border-orange-100">
+          <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+            3. When &amp; Where *
+          </label>
+
+          {/* 3 Clean Format Pills */}
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                { id: "PHYSICAL", label: "In-Person", icon: MapPin },
+                { id: "VIRTUAL", label: "Online", icon: Globe },
+                { id: "HYBRID", label: "Both", icon: Calendar },
+              ] as const
+            ).map((opt) => {
+              const Icon = opt.icon;
+              const active = format === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setFormat(opt.id)}
+                  className={`py-3 px-2 rounded-xl border text-xs sm:text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                    active
+                      ? "bg-sage-700 text-white border-sage-700 shadow-sm"
+                      : "bg-white text-slate-700 border-orange-200 hover:bg-orange-50"
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-bold text-slate-600">Date &amp; Start Time *</label>
+            <input
+              type="datetime-local"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl border border-orange-200 bg-orange-50/30 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+            />
+          </div>
+
+          {format !== "VIRTUAL" && (
+            <div className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={venueName}
+                  onChange={(e) => setVenueName(e.target.value)}
+                  placeholder="Venue / Place (e.g. CanalOlympia)"
+                  className="px-4 py-3 rounded-xl border border-orange-200 bg-orange-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+                />
+                <input
+                  type="text"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="City"
+                  className="px-4 py-3 rounded-xl border border-orange-200 bg-orange-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+                />
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {CAMEROON_CITIES.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setCity(c)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                      city.toLowerCase() === c.toLowerCase()
+                        ? "bg-sage-700 text-white"
+                        : "bg-orange-50 border border-orange-200 text-slate-700 hover:bg-orange-100"
+                    }`}
+                  >
                     {c}
-                  </option>
+                  </button>
                 ))}
-                <option value="__CUSTOM__">Custom (Enter your own)</option>
+              </div>
+            </div>
+          )}
+
+          {format !== "PHYSICAL" && (
+            <div className="space-y-1.5">
+              <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5 text-sage-700" />
+                Private Meeting Link (Zoom, Google Meet, Teams)
+              </label>
+              <input
+                type="url"
+                value={onlineUrl}
+                onChange={(e) => setOnlineUrl(e.target.value)}
+                placeholder="https://meet.google.com/... (You can also add this later)"
+                className="w-full px-4 py-3 rounded-xl border border-orange-200 bg-orange-50/30 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
+              />
+              <p className="text-[11px] text-slate-500">
+                Kept private automatically — only unlocks for registered attendees after verified
+                online check-in.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* STEP 4: FREE OR PAID */}
+        <div className="space-y-3 pt-2 border-t border-orange-100">
+          <label className="text-xs font-black uppercase tracking-wider text-slate-700 block">
+            4. Entry Ticket *
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setIsFree(true)}
+              className={`py-3.5 px-4 rounded-xl border-2 text-sm font-black cursor-pointer transition-colors ${
+                isFree
+                  ? "bg-sage-700 text-white border-sage-700 shadow-sm"
+                  : "bg-white text-slate-700 border-orange-200 hover:bg-orange-50"
+              }`}
+            >
+              Free Event
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsFree(false)}
+              className={`py-3.5 px-4 rounded-xl border-2 text-sm font-black inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
+                !isFree
+                  ? "bg-sage-700 text-white border-sage-700 shadow-sm"
+                  : "bg-white text-slate-700 border-orange-200 hover:bg-orange-50"
+              }`}
+            >
+              <Ticket className="w-4 h-4" />
+              Paid Tickets
+            </button>
+          </div>
+
+          {!isFree && (
+            <div className="rounded-2xl bg-orange-50/60 border border-orange-200 p-4 space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className="px-3 py-3 rounded-xl border border-orange-200 bg-white text-sm font-black"
+                >
+                  <option value="XAF">XAF</option>
+                  <option value="USD">USD</option>
+                  <option value="EUR">EUR</option>
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  value={ticketPrice}
+                  onChange={(e) => setTicketPrice(e.target.value)}
+                  placeholder="Ticket price"
+                  className="col-span-2 px-4 py-3 rounded-xl border border-orange-200 bg-white text-base font-black text-slate-900"
+                />
+              </div>
+              <select
+                value={feeMode}
+                onChange={(e) =>
+                  setFeeMode(e.target.value as "BUYER_PAYS" | "ORGANIZER_ABSORBS")
+                }
+                className="w-full px-3 py-2.5 rounded-xl border border-orange-200 bg-white text-xs font-bold text-slate-800"
+              >
+                <option value="BUYER_PAYS">
+                  Buyer Pays 8% MoMo Fee — You Keep 100% of Ticket Price (Recommended)
+                </option>
+                <option value="ORGANIZER_ABSORBS">
+                  I Cover the 8% Fee (5% MoMo Gateway + 3% EventsCity)
+                </option>
               </select>
+            </div>
+          )}
+        </div>
+
+        {/* OPTIONAL ADVANCED SETTINGS (COLLAPSED BY DEFAULT) */}
+        <div className="pt-2 border-t border-orange-100">
+          <button
+            type="button"
+            onClick={() => setShowMoreOptions((prev) => !prev)}
+            className="w-full flex items-center justify-between py-2 text-xs font-extrabold text-sage-800 hover:text-sage-950 cursor-pointer"
+          >
+            <span>More Options (Category, Organizer Name, Private Link, Capacity, Colors)</span>
+            {showMoreOptions ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <ChevronDown className="w-4 h-4" />
+            )}
+          </button>
+
+          {showMoreOptions && (
+            <div className="pt-4 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-600">Organizer Name</label>
+                  <input
+                    type="text"
+                    value={organizerName}
+                    onChange={(e) => setOrganizerName(e.target.value)}
+                    placeholder="Your Name or Brand"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-600">Category</label>
+                  <select
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 text-sm"
+                  >
+                    {EVENT_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                    <option value="__CUSTOM__">Other (Custom)</option>
+                  </select>
+                </div>
+              </div>
+
               {category === "__CUSTOM__" && (
                 <input
                   type="text"
-                  required
-                  minLength={2}
-                  maxLength={60}
                   value={customCategory}
                   onChange={(e) => setCustomCategory(e.target.value)}
-                  placeholder="Enter custom category for this event (e.g. Wedding, Hackathon)"
-                  className="mt-2 w-full px-3.5 py-2.5 rounded-xl border border-sage-400 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-sage-600"
+                  placeholder="Enter custom category (e.g. Church, Wedding, Hackathon)"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 text-sm"
                 />
               )}
-            </div>
 
-            <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Short Tagline (Optional)
-              </label>
-              <input
-                type="text"
-                value={tagline}
-                onChange={(e) => setTagline(e.target.value)}
-                placeholder="One-line summary for your event page & flyer"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
-              />
-            </div>
-
-            <div className="sm:col-span-2 space-y-1.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Description *
-              </label>
-              <textarea
-                rows={5}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe your event schedule, speakers, and what attendees will experience..."
-                className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm focus:outline-none focus:ring-2 focus:ring-sage-600 focus:bg-white"
-              />
-            </div>
-          </div>
-
-          <label className="flex items-start gap-3 rounded-2xl bg-orange-50 border border-orange-200 p-4 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={createIWillBeThereCampaign}
-              onChange={(e) => setCreateIWillBeThereCampaign(e.target.checked)}
-              className="mt-1 h-4 w-4 accent-sage-600"
-            />
-            <div>
-              <div className="text-sm font-black text-sage-950 flex items-center gap-1.5">
-                <Megaphone className="w-4 h-4 text-sage-700" />
-                Enable &ldquo;I Will Be There&rdquo; Participant Flyer Campaign
-              </div>
-              <p className="text-xs text-sage-900 mt-0.5">
-                Creates a shareable page where attendees add their photo in their browser (photos
-                are never saved on EventsCity servers).
-              </p>
-            </div>
-          </label>
-        </div>
-
-        {/* Right: Schedule, Venue & Registration Rules */}
-        <div className="lg:col-span-5 space-y-5">
-          <div className="rounded-2xl bg-white border border-orange-200 p-6 shadow-sm space-y-4">
-            <h2 className="text-lg font-extrabold text-slate-900 flex items-center gap-2">
-              <Calendar className="w-5 h-5 text-sage-700" />
-              Date, Format &amp; Location
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-bold uppercase text-slate-600">Format</label>
-                <select
-                  value={format}
-                  onChange={(e) =>
-                    setFormat(e.target.value as "PHYSICAL" | "VIRTUAL" | "HYBRID")
-                  }
-                  className="w-full px-3 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
-                >
-                  <option value="PHYSICAL">Physical</option>
-                  <option value="VIRTUAL">Virtual</option>
-                  <option value="HYBRID">Hybrid</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-xs font-bold uppercase text-slate-600">Start Date *</label>
-                <input
-                  type="datetime-local"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
-                />
-              </div>
-
-              {format !== "VIRTUAL" && (
-                <>
-                  <input
-                    type="text"
-                    value={venueName}
-                    onChange={(e) => setVenueName(e.target.value)}
-                    placeholder="Venue Name"
-                    className="px-3 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="City (e.g. Douala)"
-                    className="px-3 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
-                  />
-                </>
-              )}
-
-              {format !== "PHYSICAL" && (
-                <div className="sm:col-span-2 flex items-center gap-2">
-                  <Globe className="w-4 h-4 text-sage-700 shrink-0" />
-                  <input
-                    type="url"
-                    value={onlineUrl}
-                    onChange={(e) => setOnlineUrl(e.target.value)}
-                    placeholder="Virtual Join URL"
-                    className="w-full px-3 py-2.5 rounded-xl border border-orange-200 bg-orange-50/40 text-sm"
-                  />
+              {myOrgs.length > 0 && (
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-600">Organization Portal</label>
+                  <select
+                    value={organizationId}
+                    onChange={(e) => setOrganizationId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 text-sm font-semibold"
+                  >
+                    <option value="">Personal Event</option>
+                    {myOrgs.map((org) => (
+                      <option key={org.id} value={org.id}>
+                        {org.name} ({org.slug}.eventscity.online)
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
-            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-orange-100">
-              <div className="space-y-2 rounded-2xl bg-orange-50/50 border border-orange-200 p-4">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-                  Event Capacity *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCapacityMode("unlimited");
-                      setCapacity("");
-                    }}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                      capacityMode === "unlimited"
-                        ? "bg-sage-700 text-white border-sage-700"
-                        : "bg-white text-slate-700 border-orange-200 hover:bg-orange-50"
-                    }`}
-                  >
-                    Unlimited Attendees
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCapacityMode("limited")}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                      capacityMode === "limited"
-                        ? "bg-sage-700 text-white border-sage-700"
-                        : "bg-white text-slate-700 border-orange-200 hover:bg-orange-50"
-                    }`}
-                  >
-                    Limited Capacity
-                  </button>
-                </div>
-                {capacityMode === "limited" && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-600">
+                    Max Seats (Leave blank for Unlimited)
+                  </label>
                   <input
                     type="number"
                     min={1}
-                    required
                     value={capacity}
                     onChange={(e) => setCapacity(e.target.value)}
-                    placeholder="Maximum attendees (e.g. 200)"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 bg-white text-sm"
+                    placeholder="Unlimited"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 text-sm"
                   />
-                )}
-              </div>
-
-              <div className="space-y-2 rounded-2xl bg-orange-50/50 border border-orange-200 p-4">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-                  Ticket Pricing *
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsFree(true)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                      isFree
-                        ? "bg-sage-700 text-white border-sage-700"
-                        : "bg-white text-slate-700 border-orange-200 hover:bg-orange-50"
-                    }`}
-                  >
-                    Free Event
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsFree(false)}
-                    className={`px-3 py-2 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
-                      !isFree
-                        ? "bg-sage-700 text-white border-sage-700"
-                        : "bg-white text-slate-700 border-orange-200 hover:bg-orange-50"
-                    }`}
-                  >
-                    Paid Event
-                  </button>
                 </div>
-                {!isFree && (
-                  <div className="grid grid-cols-3 gap-2">
-                    <select
-                      value={currency}
-                      onChange={(e) => setCurrency(e.target.value)}
-                      className="px-3 py-2.5 rounded-xl border border-orange-200 bg-white text-sm font-bold"
-                    >
-                      <option value="XAF">XAF</option>
-                      <option value="USD">USD</option>
-                      <option value="EUR">EUR</option>
-                      <option value="NGN">NGN</option>
-                      <option value="GHS">GHS</option>
-                      <option value="KES">KES</option>
-                    </select>
-                    <input
-                      type="number"
-                      min={1}
-                      step="any"
-                      required
-                      value={ticketPrice}
-                      onChange={(e) => setTicketPrice(e.target.value)}
-                      placeholder="Ticket price"
-                      className="col-span-2 px-3.5 py-2.5 rounded-xl border border-orange-200 bg-white text-sm"
-                    />
-                    <select
-                      value={feeMode}
-                      onChange={(e) =>
-                        setFeeMode(e.target.value as "BUYER_PAYS" | "ORGANIZER_ABSORBS")
-                      }
-                      className="col-span-3 px-3 py-2 rounded-xl border border-orange-200 bg-white text-xs font-bold text-slate-800"
-                    >
-                      <option value="BUYER_PAYS">
-                        Buyer Pays 8% Fee — You Keep 100% of Ticket Price (Recommended)
-                      </option>
-                      <option value="ORGANIZER_ABSORBS">
-                        Organizer Absorbs 8% Fee (5% MoMo Gateway + 3% EventsCity)
-                      </option>
-                    </select>
-                    <p className="col-span-3 text-[11px] font-semibold text-sage-900 bg-orange-100/80 rounded-lg px-2.5 py-1.5">
-                      Paid ticketing is <strong>0 XAF upfront</strong> via{" "}
-                      <strong>MTN MoMo &amp; Orange Money</strong>. Funds unlock 24h after event
-                      start for buyer protection.
-                    </p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Brand Colors (with direct Hexadecimal inputs) */}
-            <div className="rounded-2xl bg-orange-50/50 border border-orange-200 p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Event Brand Colors (Used on Public Event Page)
-                </label>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(() => {
-                    const selectedOrg = myOrgs.find((o) => o.id === organizationId);
-                    if (!selectedOrg) return null;
-                    const orgPrimary = selectedOrg.brandColor || "#3d5c3d";
-                    const orgSecondary = selectedOrg.secondaryColor || "#fed7aa";
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccentColor(orgPrimary);
-                          setSecondaryColor(orgSecondary);
-                        }}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 cursor-pointer"
-                      >
-                        <span
-                          className="h-3 w-3 rounded-full border border-white/60"
-                          style={{ backgroundColor: orgPrimary }}
-                        />
-                        <span
-                          className="h-3 w-3 rounded-full border border-white/60"
-                          style={{ backgroundColor: orgSecondary }}
-                        />
-                        Organization Brand
-                      </button>
-                    );
-                  })()}
-                  {[
-                    { name: "Sage & Peach", p: "#3d5c3d", s: "#fed7aa" },
-                    { name: "Ocean & Sky", p: "#0f766e", s: "#bae6fd" },
-                    { name: "Royal Indigo", p: "#4338ca", s: "#fde68a" },
-                    { name: "Crimson & Gold", p: "#be123c", s: "#fed7aa" },
-                    { name: "Charcoal & Amber", p: "#1e293b", s: "#fcd34d" },
-                  ].map((preset) => (
-                    <button
-                      key={preset.name}
-                      type="button"
-                      onClick={() => {
-                        setAccentColor(preset.p);
-                        setSecondaryColor(preset.s);
-                      }}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-orange-200 text-[11px] font-bold text-slate-700 hover:bg-orange-100 cursor-pointer"
-                    >
-                      <span
-                        className="h-3 w-3 rounded-full border border-slate-300"
-                        style={{ backgroundColor: preset.p }}
-                      />
-                      <span
-                        className="h-3 w-3 rounded-full border border-slate-300"
-                        style={{ backgroundColor: preset.s }}
-                      />
-                      {preset.name}
-                    </button>
-                  ))}
+                <div className="space-y-1">
+                  <label className="text-xs font-bold text-slate-600">Visibility</label>
+                  <select
+                    value={visibility}
+                    onChange={(e) => setVisibility(e.target.value as "PUBLIC" | "PRIVATE")}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-orange-200 text-sm font-semibold"
+                  >
+                    <option value="PUBLIC">Public (Listed on EventsCity)</option>
+                    <option value="PRIVATE">Private (Only People With Link)</option>
+                  </select>
                 </div>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="flex items-center gap-2 bg-white rounded-xl border border-orange-200 px-3 py-2">
+
+              <div className="flex flex-wrap items-center gap-3 text-xs font-bold text-slate-700">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="color"
-                    value={/^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : "#3d5c3d"}
+                    value={accentColor}
                     onChange={(e) => setAccentColor(e.target.value)}
-                    aria-label="Primary brand color picker"
-                    className="h-8 w-10 rounded cursor-pointer border-0 bg-transparent"
+                    className="h-7 w-7 rounded border border-orange-200 cursor-pointer"
                   />
-                  <div className="flex-1">
-                    <div className="text-[10px] font-bold uppercase text-slate-500">
-                      Primary Brand Hex
-                    </div>
-                    <input
-                      type="text"
-                      value={accentColor}
-                      onChange={(e) => setAccentColor(e.target.value)}
-                      placeholder="#3d5c3d"
-                      className="w-full text-xs font-mono font-bold text-slate-900 focus:outline-none"
-                    />
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 bg-white rounded-xl border border-orange-200 px-3 py-2">
+                  Brand Color
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
                   <input
                     type="color"
-                    value={/^#[0-9a-fA-F]{6}$/.test(secondaryColor) ? secondaryColor : "#fed7aa"}
+                    value={secondaryColor}
                     onChange={(e) => setSecondaryColor(e.target.value)}
-                    aria-label="Secondary brand color picker"
-                    className="h-8 w-10 rounded cursor-pointer border-0 bg-transparent"
+                    className="h-7 w-7 rounded border border-orange-200 cursor-pointer"
                   />
-                  <div className="flex-1">
-                    <div className="text-[10px] font-bold uppercase text-slate-500">
-                      Secondary Accent Hex
-                    </div>
-                    <input
-                      type="text"
-                      value={secondaryColor}
-                      onChange={(e) => setSecondaryColor(e.target.value)}
-                      placeholder="#fed7aa"
-                      className="w-full text-xs font-mono font-bold text-slate-900 focus:outline-none"
-                    />
-                  </div>
-                </div>
+                  Accent Color
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={createIWillBeThereCampaign}
+                    onChange={(e) => setCreateIWillBeThereCampaign(e.target.checked)}
+                  />
+                  I Will Be There Flyer
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={approvalRequired}
+                    onChange={(e) => setApprovalRequired(e.target.checked)}
+                  />
+                  Manual Guest Approval
+                </label>
               </div>
             </div>
+          )}
+        </div>
 
-            {/* Event Visibility: Public vs Private */}
-            <div className="rounded-2xl bg-orange-50/50 border border-orange-200 p-4 space-y-2.5">
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-                Event Visibility
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setVisibility("PUBLIC")}
-                  className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
-                    visibility === "PUBLIC"
-                      ? "bg-sage-700 text-white border-sage-800 shadow-sm"
-                      : "bg-white text-slate-800 border-orange-200 hover:bg-orange-50"
-                  }`}
-                >
-                  <div className="text-xs font-black">Public Event</div>
-                  <div
-                    className={`text-[11px] mt-0.5 ${
-                      visibility === "PUBLIC" ? "text-orange-100" : "text-slate-500"
-                    }`}
-                  >
-                    Listed on EventsCity discovery feeds, organization pages &amp; search.
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVisibility("PRIVATE")}
-                  className={`text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
-                    visibility === "PRIVATE"
-                      ? "bg-slate-900 text-white border-slate-950 shadow-sm"
-                      : "bg-white text-slate-800 border-orange-200 hover:bg-orange-50"
-                  }`}
-                >
-                  <div className="text-xs font-black">Private Event (Link Only)</div>
-                  <div
-                    className={`text-[11px] mt-0.5 ${
-                      visibility === "PRIVATE" ? "text-orange-200" : "text-slate-500"
-                    }`}
-                  >
-                    Hidden from all platform listings; accessible only via the direct event link.
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowMoreOptions(!showMoreOptions)}
-              className="text-xs font-bold text-sage-800 hover:underline cursor-pointer"
-            >
-              {showMoreOptions
-                ? "Hide Optional Settings"
-                : "+ More Optional Settings (Capacity, Approval, Tags, Country)"}
-            </button>
-
-            {showMoreOptions && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-orange-100">
-                <input
-                  type="email"
-                  value={organizerEmail}
-                  onChange={(e) => setOrganizerEmail(e.target.value)}
-                  placeholder="Organizer Email"
-                  className="px-3 py-2 rounded-xl border border-orange-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={tagsInput}
-                  onChange={(e) => setTagsInput(e.target.value)}
-                  placeholder="Tags (AI, Tech)"
-                  className="px-3 py-2 rounded-xl border border-orange-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  placeholder="Country"
-                  className="px-3 py-2 rounded-xl border border-orange-200 text-xs"
-                />
-                <input
-                  type="text"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  placeholder="Timezone"
-                  className="px-3 py-2 rounded-xl border border-orange-200 text-xs"
-                />
-                <div className="sm:col-span-2 flex flex-wrap gap-4 text-xs font-bold text-slate-700 pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={approvalRequired}
-                      onChange={(e) => setApprovalRequired(e.target.checked)}
-                      className="h-4 w-4 accent-sage-600"
-                    />
-                    Require Approval
-                  </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={waitlistEnabled}
-                      onChange={(e) => setWaitlistEnabled(e.target.checked)}
-                      className="h-4 w-4 accent-sage-600"
-                    />
-                    Enable Waitlist
-                  </label>
-                </div>
-              </div>
+        {/* ONE UNMISTAKABLE PUBLISH BUTTON */}
+        <div className="space-y-2.5 pt-2">
+          <button
+            type="button"
+            disabled={submitting || uploadingFlyer}
+            onClick={() => handlePublish("PUBLISHED")}
+            className="w-full py-4 px-6 rounded-2xl bg-sage-700 hover:bg-sage-800 text-white font-black text-base sm:text-lg shadow-md inline-flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-60 transition-transform active:scale-[0.99]"
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="w-5 h-5 animate-spin" />
+                Publishing Your Event...
+              </>
+            ) : (
+              <>
+                Publish Event &amp; Get Link
+                <ArrowRight className="w-5 h-5" />
+              </>
             )}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => handleCreateEvent("DRAFT")}
-              disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-sage-700 hover:bg-sage-800 text-white text-sm font-black shadow-sm cursor-pointer disabled:opacity-60"
-            >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <MapPin className="w-4 h-4" />
-              )}
-              Create Event &amp; Choose Plan
-            </button>
-            <p className="text-[11px] text-slate-500 text-center">
-              Next: choose a paid plan or continue free (up to 3 active free events) to enter your Event Studio.
-            </p>
-          </div>
+          <button
+            type="button"
+            disabled={submitting || uploadingFlyer}
+            onClick={() => handlePublish("DRAFT")}
+            className="w-full py-2 text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+          >
+            Or save as draft first
+          </button>
         </div>
       </div>
     </div>
