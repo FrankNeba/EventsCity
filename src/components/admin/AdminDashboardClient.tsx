@@ -1597,6 +1597,8 @@ export function AdminDashboardClient({
                             <CopyLinkButton
                               kind="event"
                               slug={ev.slug}
+                              orgSlug={ev.organization?.slug}
+                              subdomainActive={Boolean(ev.organization?.subdomainActive)}
                               label="Copy Link"
                               compact
                               onCopied={(u) => showToast("ok", `Copied event link: ${u}`)}

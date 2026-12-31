@@ -7,7 +7,14 @@ const ROOT_DOMAIN = (process.env.NEXT_PUBLIC_ROOT_DOMAIN || "eventscity.online")
   .split(":")[0]
   .trim();
 
-export function resolveEventPublicUrl(slug: string): string {
+export function resolveEventPublicUrl(
+  slug: string,
+  orgSlug?: string | null,
+  subdomainActive = false
+): string {
+  if (orgSlug && subdomainActive) {
+    return `https://${orgSlug}.${ROOT_DOMAIN}/events/${slug}`;
+  }
   if (typeof window !== "undefined") {
     return `${window.location.origin}/events/${slug}`;
   }
@@ -52,6 +59,7 @@ async function copyTextToClipboard(text: string): Promise<boolean> {
 export function CopyLinkButton({
   kind,
   slug,
+  orgSlug,
   subdomainActive = false,
   url,
   label = "Copy Link",
@@ -64,6 +72,7 @@ export function CopyLinkButton({
 }: {
   kind?: "event" | "org";
   slug?: string;
+  orgSlug?: string | null;
   subdomainActive?: boolean;
   url?: string;
   label?: string;
@@ -84,7 +93,7 @@ export function CopyLinkButton({
       (kind === "org" && slug
         ? resolveOrgPublicUrl(slug, subdomainActive)
         : kind === "event" && slug
-        ? resolveEventPublicUrl(slug)
+        ? resolveEventPublicUrl(slug, orgSlug, subdomainActive)
         : typeof window !== "undefined"
         ? window.location.href
         : "");

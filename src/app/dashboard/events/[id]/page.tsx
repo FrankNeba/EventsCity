@@ -81,7 +81,14 @@ export default async function EventWorkspacePage({
     baseEvent.organizationId
       ? prisma.organization.findUnique({
           where: { id: baseEvent.organizationId },
-          select: { id: true, name: true, brandColor: true, secondaryColor: true },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            subdomainActive: true,
+            brandColor: true,
+            secondaryColor: true,
+          },
         })
       : Promise.resolve(null),
   ]);

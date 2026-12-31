@@ -21,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { EVENT_CATEGORIES } from "@/lib/themes";
+import { resolveEventPublicUrl } from "./CopyLinkButton";
 
 const CAMEROON_CITIES = [
   "Douala",
@@ -79,6 +80,7 @@ export function CreateEventClient() {
       id: string;
       name: string;
       slug: string;
+      subdomainActive?: boolean;
       brandColor?: string | null;
       secondaryColor?: string | null;
     }>
@@ -91,6 +93,8 @@ export function CreateEventClient() {
     slug: string;
     title: string;
     status: string;
+    orgSlug?: string | null;
+    orgSubdomainActive?: boolean;
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
 
@@ -202,11 +206,14 @@ export function CreateEventClient() {
         return;
       }
 
+      const chosenOrg = myOrgs.find((o) => o.id === organizationId) || null;
       setCreatedEvent({
         id: data.event.id,
         slug: data.event.slug,
         title: data.event.title,
         status: data.event.status,
+        orgSlug: chosenOrg?.slug ?? null,
+        orgSubdomainActive: Boolean(chosenOrg?.subdomainActive),
       });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
@@ -218,10 +225,11 @@ export function CreateEventClient() {
 
   // INSTANT SUCCESS SCREEN — Share Registration Link in 1 Tap!
   if (createdEvent) {
-    const shareUrl =
-      typeof window !== "undefined"
-        ? `${window.location.origin}/events/${createdEvent.slug}`
-        : `/events/${createdEvent.slug}`;
+    const shareUrl = resolveEventPublicUrl(
+      createdEvent.slug,
+      createdEvent.orgSlug,
+      Boolean(createdEvent.orgSubdomainActive)
+    );
 
     return (
       <div className="max-w-xl mx-auto px-4 py-10 space-y-6">

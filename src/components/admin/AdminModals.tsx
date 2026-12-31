@@ -1114,6 +1114,8 @@ export function UserDetailModal({
                                 <CopyLinkButton
                                   kind="event"
                                   slug={ev.slug}
+                                  orgSlug={ev.organization?.slug}
+                                  subdomainActive={Boolean(ev.organization?.subdomainActive)}
                                   label="Copy"
                                   compact
                                 />
@@ -1379,7 +1381,14 @@ export function OrgDetailModal({
                         <td className="py-2 px-3 font-semibold text-slate-700">{ev.status}</td>
                         <td className="py-2 px-3 font-bold">{ev.rsvpsCount}</td>
                         <td className="py-2 px-3 text-right">
-                          <CopyLinkButton kind="event" slug={ev.slug} label="Copy" compact />
+                          <CopyLinkButton
+                            kind="event"
+                            slug={ev.slug}
+                            orgSlug={org.slug}
+                            subdomainActive={org.subdomainActive}
+                            label="Copy"
+                            compact
+                          />
                         </td>
                       </tr>
                     ))}
@@ -1522,6 +1531,8 @@ export function EventDetailModal({
               <CopyLinkButton
                 kind="event"
                 slug={event.slug}
+                orgSlug={event.organization?.slug}
+                subdomainActive={Boolean(event.organization?.subdomainActive)}
                 label="Copy Event Link"
                 compact
               />

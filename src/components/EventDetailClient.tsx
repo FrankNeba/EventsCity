@@ -29,7 +29,7 @@ import {
 } from "lucide-react";
 import { FlyerCanvas } from "./FlyerCanvas";
 import { safeExternalHref } from "@/lib/url-safe";
-import { CopyLinkButton } from "./CopyLinkButton";
+import { CopyLinkButton, resolveEventPublicUrl } from "./CopyLinkButton";
 import { downloadRegistrationPdfReceipt } from "@/lib/pdf-receipt";
 
 interface TicketTierItem {
@@ -151,6 +151,7 @@ interface EventDetailProps {
       id: string;
       name: string;
       slug: string;
+      subdomainActive?: boolean;
       brandColor?: string | null;
       secondaryColor?: string | null;
     } | null;
@@ -438,8 +439,16 @@ export function EventDetailClient({
     }
   }
 
+  function getCanonicalEventUrl() {
+    return resolveEventPublicUrl(
+      event.slug,
+      event.organization?.slug,
+      Boolean(event.organization?.subdomainActive)
+    );
+  }
+
   function handleShareWhatsApp() {
-    const url = window.location.href;
+    const url = getCanonicalEventUrl();
     const pricePart = minPrice > 0 ? `${minPrice.toLocaleString()} ${activeCurrency}` : "Free";
     const text = `Join me at *${event.title}* (${pricePart})!\nRegister in 1 tap: ${url}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
@@ -447,7 +456,7 @@ export function EventDetailClient({
   }
 
   async function handleCopyLink() {
-    await navigator.clipboard.writeText(window.location.href);
+    await navigator.clipboard.writeText(getCanonicalEventUrl());
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
     fetch(`/api/events/${event.id}/share`, { method: "POST" }).catch(() => {});
@@ -807,7 +816,13 @@ export function EventDetailClient({
               More by {event.organization.name}
             </h2>
             <div className="flex items-center gap-2">
-              <CopyLinkButton kind="org" slug={event.organization.slug} label="Copy Org Link" compact />
+              <CopyLinkButton
+                kind="org"
+                slug={event.organization.slug}
+                subdomainActive={Boolean(event.organization.subdomainActive)}
+                label="Copy Org Link"
+                compact
+              />
               <Link
                 href={`/org/${event.organization.slug}`}
                 style={{ color: brandPrimary }}

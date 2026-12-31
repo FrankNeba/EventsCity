@@ -530,6 +530,8 @@ export function OrgWorkspaceClient({
                       <CopyLinkButton
                         kind="event"
                         slug={ev.slug}
+                        orgSlug={org.slug}
+                        subdomainActive={org.subdomainActive}
                         label="Copy Link"
                         compact
                       />

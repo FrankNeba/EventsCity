@@ -67,7 +67,10 @@ export default async function DashboardPage() {
       where: { userId: user.id },
       include: {
         event: {
-          include: { _count: { select: { rsvps: true, campaigns: true } } },
+          include: {
+            _count: { select: { rsvps: true, campaigns: true } },
+            organization: { select: { slug: true, subdomainActive: true } },
+          },
         },
       },
       orderBy: { createdAt: "desc" },
@@ -85,12 +88,17 @@ export default async function DashboardPage() {
       ],
     },
     orderBy: { createdAt: "desc" },
-    include: { _count: { select: { rsvps: true, campaigns: true } } },
+    include: {
+      _count: { select: { rsvps: true, campaigns: true } },
+      organization: { select: { slug: true, subdomainActive: true } },
+    },
   });
 
   const serialize = (ev: (typeof myEvents)[number]) => ({
     id: ev.id,
     slug: ev.slug,
+    orgSlug: ev.organization?.slug ?? null,
+    orgSubdomainActive: Boolean(ev.organization?.subdomainActive),
     title: ev.title,
     tagline: ev.tagline,
     category: ev.category,

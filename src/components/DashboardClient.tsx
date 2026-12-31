@@ -20,6 +20,8 @@ import { CopyLinkButton } from "./CopyLinkButton";
 export interface DashboardEventItem extends FlyerRenderData {
   id: string;
   slug: string;
+  orgSlug?: string | null;
+  orgSubdomainActive?: boolean;
   format: string;
   status: string;
   visibility?: string;
@@ -566,6 +568,8 @@ export function DashboardClient({
                   <CopyLinkButton
                     kind="event"
                     slug={ev.slug}
+                    orgSlug={ev.orgSlug}
+                    subdomainActive={Boolean(ev.orgSubdomainActive)}
                     label="Copy Link"
                     compact
                   />

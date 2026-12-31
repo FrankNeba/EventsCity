@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import { EVENT_CATEGORIES } from "@/lib/themes";
 import { QrTicketScanner } from "./QrTicketScanner";
-import { CopyLinkButton } from "./CopyLinkButton";
+import { CopyLinkButton, resolveEventPublicUrl } from "./CopyLinkButton";
 import {
   FlyerDesignDocument,
   PROMOTION_CALENDAR_MILESTONES,
@@ -200,6 +200,8 @@ export function EventWorkspaceClient({
     organization?: {
       id: string;
       name: string;
+      slug?: string | null;
+      subdomainActive?: boolean;
       brandColor?: string | null;
       secondaryColor?: string | null;
     } | null;
@@ -1040,6 +1042,8 @@ export function EventWorkspaceClient({
           <CopyLinkButton
             kind="event"
             slug={event.slug}
+            orgSlug={event.organization?.slug}
+            subdomainActive={Boolean(event.organization?.subdomainActive)}
             label="Copy Link"
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
           />
@@ -1814,7 +1818,11 @@ export function EventWorkspaceClient({
                   type="button"
                   onClick={() =>
                     navigator.clipboard.writeText(
-                      `${window.location.origin}/events/${event.slug}?ref=${a.referralCode}`
+                      `${resolveEventPublicUrl(
+                        event.slug,
+                        event.organization?.slug,
+                        Boolean(event.organization?.subdomainActive)
+                      )}?ref=${a.referralCode}`
                     )
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-orange-200 text-xs font-bold text-sage-900 hover:bg-orange-100 cursor-pointer"

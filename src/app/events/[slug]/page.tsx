@@ -329,6 +329,7 @@ export default async function EventDetailPage({
           id: event.organization.id,
           name: event.organization.name,
           slug: event.organization.slug,
+          subdomainActive: event.organization.subdomainActive,
           brandColor: event.organization.brandColor,
           secondaryColor: event.organization.secondaryColor,
         }
